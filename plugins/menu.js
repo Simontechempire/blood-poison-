@@ -3,18 +3,18 @@ const { runtime } = require('../lib/functions')
 
 function getMenu() {
   const up = runtime()
+  const prefix = config.prefix || '.'
   return `
 ╭━ 🩸BLOOD POISON ━━━┈⊷
 ┃
 ┃ 👑 Owner : Faceless Tech
 ┃ 🤖 Bot : BLOOD POISON
 ┃ 📦 Version : 1.0.0
-┃ 🔑 Prefix : ${current prefix}
-┃ 📶 Status : 
+┃ 🔑 Prefix : ${prefix}
+┃ 📶 Status : ONLINE
 ┃ ⏰ Uptime : ${up}
-┃ 👥 Users : ${sender}
 ┃ 📜 Commands : 300
-┃ 🌐 Platform : ${platform}
+┃ 🌐 Platform : Render
 ┃
 ╰━━━┈⊷
 
@@ -361,6 +361,7 @@ function getMenu() {
 ┃ ❯ .bite
 ┃ ❯ .highfive
 ╰━━━┈⊷
+
 ╭━━━〔 16 AUTO 〕━━━┈⊷
 ┃ ❯ .auto
 ┃ ❯ .autoinfo
@@ -388,28 +389,34 @@ module.exports = [
     name: "menu",
     alias: ["help", "allmenu", "list", "commands"],
     run: async (sock, { from, m, text, reply }) => {
-      // Random 1 of 4 PFPs
-      const pic = config.menuPics[Math.floor(Math.random() * config.menuPics.length)]
-      // If user types .menu 1 etc, show single category
-      if (text) {
-        const num = text.trim()
-        const full = getMenu()
-        // Simple: if number, still send full but with note - you can expand later
-        await sock.sendMessage(from, { image: { url: pic }, caption: full }, { quoted: m })
-        return
+      const pic = config.menuPics && config.menuPics.length > 0 ? config.menuPics[Math.floor(Math.random() * config.menuPics.length)] : null
+      const full = getMenu()
+      try {
+        if (pic) {
+          await sock.sendMessage(from, { image: { url: pic }, caption: full }, { quoted: m })
+        } else {
+          await reply(full)
+        }
+      } catch (e) {
+        await reply(full)
       }
-      await sock.sendMessage(from, { image: { url: pic }, caption: getMenu() }, { quoted: m })
     }
   },
   {
     name: "alive",
     alias: ["bot", "alivebot"],
     run: async (sock, { from, m }) => {
-      const pic = config.menuPics[Math.floor(Math.random() * config.menuPics.length)]
-      await sock.sendMessage(from, {
-        image: { url: pic },
-        caption: `🩸 *BLOOD POISON ALIVE*\n\n✅ Bot: ONLINE\n👑 Owner: Faceless Tech\n📦 Version: 1.0.0\n⏰ Uptime: ${runtime()}\n🔑 Prefix: .\n\nBLOOD NEVER FORGETS 🩸`
-      }, { quoted: m })
+      const pic = config.menuPics && config.menuPics.length > 0 ? config.menuPics[Math.floor(Math.random() * config.menuPics.length)] : null
+      const text = `🩸 *BLOOD POISON ALIVE*\n\n✅ Bot: ONLINE\n👑 Owner: Faceless Tech\n📦 Version: 1.0.0\n⏰ Uptime: ${runtime()}\n🔑 Prefix: .\n\nBLOOD NEVER FORGETS 🩸`
+      try {
+        if (pic) {
+          await sock.sendMessage(from, { image: { url: pic }, caption: text }, { quoted: m })
+        } else {
+          await sock.sendMessage(from, { text }, { quoted: m })
+        }
+      } catch (e) {
+        await sock.sendMessage(from, { text }, { quoted: m })
+      }
     }
   }
 ]
