@@ -1,4 +1,5 @@
 const fs = require('fs')
+const config = require('../config')
 
 const react = async (sock, from, m) => {
   try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
@@ -14,32 +15,34 @@ const getSettings = () => {
 const saveSettings = (data) => {
   let all = getSettings()
   all = { ...all, ...data }
+  if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true })
   fs.writeFileSync('./database/settings.json', JSON.stringify(all, null, 2))
   return all
 }
 
-const isOwner = (m, config) => {
-  const sender = (m.key.participant || m.key.remoteJid || "").replace('@s.whatsapp.net', '').replace('@lid', '')
-  return config.ownerNumbers?.includes(sender) || sender === config.ownerNumber
-}
-
-// ── AUTO HANDLERS - Call from index.js ──
-// In index.js messages.upsert, after storeMsg(m):
-// const { handleAuto } = require('./plugins/auto.js')
-// await handleAuto(sock, m)
+// ── AUTO HANDLERS - MUST be called from index.js ──
+// In index.js, inside messages.upsert, BEFORE handler.handle():
+// const autoPlugin = require('./plugins/auto.js')
+// if (autoPlugin.handleAuto) await autoPlugin.handleAuto(sock, m)
 async function handleAuto(sock, m) {
   try {
+    if (!m.message) return
     const settings = getSettings()
     const from = m.key.remoteJid
     const body = m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || m.message?.videoMessage?.caption || ""
-    const sender = m.key.participant || m.key.remoteJid
+    // MINKIRA: use resolved sender, not raw participant (LID fix)
+    const sender = global.resolveSender ? global.resolveSender(m, sock) : (m.key.participant || m.key.remoteJid)
 
-    // 1. AUTO READ - Mark message as read
+    // Don't auto-reply to own messages or commands (avoid loop)
+    if (m.key.fromMe) return
+    if (body.startsWith(config.prefix)) return
+
+    // 1. AUTO READ
     if (settings.autoRead !== false) {
       try { await sock.readMessages([m.key]) } catch {}
     }
 
-    // 2. AUTO STATUS VIEW - View status
+    // 2. AUTO STATUS VIEW + LIKE
     if (from === 'status@broadcast' && settings.autoStatusView) {
       try { await sock.readMessages([m.key]) } catch {}
       if (settings.autoStatusLike) {
@@ -47,27 +50,27 @@ async function handleAuto(sock, m) {
       }
       return
     }
+    if (from === 'status@broadcast') return
 
-    // 3. AUTO TYPING - Show typing before reply
+    // 3. AUTO TYPING
     if (settings.autoTyping) {
       try { await sock.sendPresenceUpdate('composing', from) } catch {}
     }
 
-    // 4. AUTO REACT - React to every message with 🩸 if enabled, or specific words
+    // 4. AUTO REACT - REAL keyword match
     if (settings.autoReact) {
       const lower = body.toLowerCase()
-      if (lower.includes('blood') || lower.includes('poison')) {
-        try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
-      } else if (lower.includes('love') || lower.includes('❤️')) {
-        try { await sock.sendMessage(from, { react: { text: '❤️', key: m.key } }) } catch {}
-      } else if (lower.includes('lol') || lower.includes('😂') || lower.includes('funny')) {
-        try { await sock.sendMessage(from, { react: { text: '😂', key: m.key } }) } catch {}
-      } else if (lower.includes('good morning') || lower.includes('hello') || lower.includes('hi')) {
-        try { await sock.sendMessage(from, { react: { text: '👋', key: m.key } }) } catch {}
+      let emoji = null
+      if (lower.includes('blood') || lower.includes('poison')) emoji = '🩸'
+      else if (lower.includes('love') || lower.includes('❤️')) emoji = '❤️'
+      else if (lower.includes('lol') || lower.includes('😂') || lower.includes('funny')) emoji = '😂'
+      else if (lower === 'good morning' || lower === 'hello' || lower === 'hi') emoji = '👋'
+      if (emoji) {
+        try { await sock.sendMessage(from, { react: { text: emoji, key: m.key } }) } catch {}
       }
     }
 
-    // 5. AUTO REPLY - Reply to specific keywords
+    // 5. AUTO REPLY - REAL, only exact matches to avoid spam
     if (settings.autoReply) {
       const lower = body.toLowerCase().trim()
       if (lower === 'hi' || lower === 'hello' || lower === 'hey') {
@@ -88,7 +91,7 @@ async function handleAuto(sock, m) {
       }
     }
 
-    // 6. AUTO STICKER - If user sends image with caption "sticker"
+    // 6. AUTO STICKER - REAL conversion
     if (settings.autoSticker) {
       const img = m.message?.imageMessage
       if (img && (img.caption || '').toLowerCase().includes('sticker')) {
@@ -100,13 +103,11 @@ async function handleAuto(sock, m) {
       }
     }
 
-    // 7. AUTO SAVE CONTACT - Save user to DB
+    // 7. AUTO SAVE CONTACT - REAL DB
     try {
       let users = {}
       if (fs.existsSync('./database/users.json')) users = JSON.parse(fs.readFileSync('./database/users.json'))
-      if (!users[sender]) {
-        users[sender] = { firstSeen: Date.now(), messages: 0, commands: 0 }
-      }
+      if (!users[sender]) users[sender] = { firstSeen: Date.now(), messages: 0, commands: 0 }
       users[sender].messages = (users[sender].messages || 0) + 1
       users[sender].lastSeen = Date.now()
       fs.writeFileSync('./database/users.json', JSON.stringify(users, null, 2))
@@ -115,7 +116,6 @@ async function handleAuto(sock, m) {
   } catch (e) { console.log("Auto error:", e.message) }
 }
 
-// Auto Bio - Update bio every hour with uptime
 async function autoBio(sock, config) {
   try {
     const settings = getSettings()
@@ -125,16 +125,26 @@ async function autoBio(sock, config) {
   } catch {}
 }
 
+// Helper for owner commands - uses handler isOwner, NOT own check
+const deny = async (sock, from, m) => {
+  await sock.sendMessage(from, { text: `❌ This command is for Owner only.\n👑 Owner: ${config.ownerName}` }, { quoted: m })
+}
+const parseOnOff = (args) => {
+  const v = (args[0] || 'on').toLowerCase()
+  if (v === 'on' || v === 'enable' || v === '1') return true
+  if (v === 'off' || v === 'disable' || v === '0') return false
+  return true
+}
+
 module.exports = [
 
   {
     name: "autostatus",
     alias: ["autostatusview"],
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoStatusView: on })
       await reply(on ? `✅ Auto Status View enabled.\nBot will automatically view all statuses.` : `❌ Auto Status View disabled.`)
     }
@@ -142,11 +152,10 @@ module.exports = [
 
   {
     name: "autoreact",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoReact: on })
       await reply(on ? `✅ Auto React enabled.\nBot will react 🩸 to "blood", ❤️ to "love", 😂 to "lol", 👋 to "hello".` : `❌ Auto React disabled.`)
     }
@@ -154,11 +163,10 @@ module.exports = [
 
   {
     name: "autotyping",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoTyping: on })
       await reply(on ? `✅ Auto Typing enabled.\nBot will show "typing..." before replying.` : `❌ Auto Typing disabled.`)
     }
@@ -166,11 +174,10 @@ module.exports = [
 
   {
     name: "autoread",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoRead: on })
       await reply(on ? `✅ Auto Read enabled.\nBot will mark all messages as read.` : `❌ Auto Read disabled.`)
     }
@@ -178,11 +185,10 @@ module.exports = [
 
   {
     name: "autoreply",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoReply: on })
       await reply(on ? `✅ Auto Reply enabled.\nBot will reply to: hi, hello, menu, owner, bot\nTry sending "hi" to bot.` : `❌ Auto Reply disabled.`)
     }
@@ -190,11 +196,10 @@ module.exports = [
 
   {
     name: "autosticker",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoSticker: on })
       await reply(on ? `✅ Auto Sticker enabled.\nSend an image with caption "sticker" and bot will convert to sticker automatically.` : `❌ Auto Sticker disabled.`)
     }
@@ -202,11 +207,10 @@ module.exports = [
 
   {
     name: "autobio",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoBio: on })
       if (on) {
         const { runtime } = require('../lib/functions')
@@ -220,22 +224,32 @@ module.exports = [
 
   {
     name: "autostatuslike",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
       await react(sock, from, m)
-      const config = require('../config')
-      if (!isOwner(m, config)) return reply(`❌ Owner only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
+      const on = parseOnOff(args)
       saveSettings({ autoStatusLike: on, autoStatusView: true })
       await reply(on ? `✅ Auto Status Like enabled.\nBot will view + like ❤️ all statuses.` : `❌ Auto Status Like disabled.`)
     }
   },
 
   {
+    name: "autoall",
+    alias: ["autotoggleall"],
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      if (!isOwner) return deny(sock, from, m)
+      await react(sock, from, m)
+      const on = parseOnOff(args)
+      saveSettings({ autoRead: on, autoTyping: on, autoReact: on, autoReply: on, autoStatusView: on, autoStatusLike: on, autoSticker: on })
+      await reply(on ? `✅ ALL AUTO FEATURES ENABLED\n\nAuto Read, Typing, React, Reply, Status View, Status Like, Sticker - ALL ON\nCheck with .autoinfo` : `❌ ALL AUTO FEATURES DISABLED\n\nAll auto features OFF.`)
+    }
+  },
+
+  {
     name: "autolevel",
     alias: ["autolevelup", "level"],
-    run: async (sock, { from, m, reply }) => {
+    run: async (sock, { from, m, reply, sender }) => {
       await react(sock, from, m)
-      const sender = m.key.participant || m.key.remoteJid
       try {
         let users = {}
         if (fs.existsSync('./database/users.json')) users = JSON.parse(fs.readFileSync('./database/users.json'))
@@ -246,7 +260,7 @@ module.exports = [
         const next = level * 50
         const progress = Math.floor(((msgs % 50) / 50) * 100)
         const bar = '█'.repeat(Math.floor(progress / 10)) + '░'.repeat(10 - Math.floor(progress / 10))
-        await reply(`🏆 *LEVEL*\n\nUser: @${sender.split('@')[0]}\nLevel: ${level}\nXP: ${xp}\nMessages: ${msgs}\nCommands: ${user.commands || 0}\nProgress to Level ${level + 1}: ${bar} ${progress}%\nNeed: ${next - msgs} more messages\n\nKeep chatting to level up!\n🩸 BLOOD POISON`)
+        await reply(`🏆 *LEVEL*\n\nUser: @${sender.split('@')[0]}\nLevel: ${level}\nXP: ${xp}\nMessages: ${msgs}\nCommands: ${user.commands || 0}\nProgress to Level ${level + 1}: ${bar} ${progress}%\nNeed: ${next - msgs} more messages\n\nKeep chatting to level up!\n🩸 BLOOD POISON`, { mentions: [sender] })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
@@ -257,7 +271,7 @@ module.exports = [
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       const s = getSettings()
-      await reply(`🤖 *AUTO SETTINGS*\n\nAuto Read: ${s.autoRead !== false ? '✅ Enabled' : '❌ Disabled'}\nAuto Typing: ${s.autoTyping ? '✅ Enabled' : '❌ Disabled'}\nAuto React: ${s.autoReact ? '✅ Enabled' : '❌ Disabled'}\nAuto Reply: ${s.autoReply ? '✅ Enabled' : '❌ Disabled'}\nAuto Status View: ${s.autoStatusView ? '✅ Enabled' : '❌ Disabled'}\nAuto Status Like: ${s.autoStatusLike ? '✅ Enabled' : '❌ Disabled'}\nAuto Sticker: ${s.autoSticker ? '✅ Enabled' : '❌ Disabled'}\nAuto Bio: ${s.autoBio ? '✅ Enabled' : '❌ Disabled'}\n\nCommands:\n.autoread on/off\n.autotyping on/off\n.autoreact on/off\n.autoreply on/off\n.autostatus on/off\n.autostatuslike on/off\n.autosticker on/off\n.autobio on/off\n.autolevel - check your level\n\n🩸 BLOOD POISON`)
+      await reply(`🤖 *AUTO SETTINGS*\n\nAuto Read: ${s.autoRead !== false ? '✅ Enabled' : '❌ Disabled'}\nAuto Typing: ${s.autoTyping ? '✅ Enabled' : '❌ Disabled'}\nAuto React: ${s.autoReact ? '✅ Enabled' : '❌ Disabled'}\nAuto Reply: ${s.autoReply ? '✅ Enabled' : '❌ Disabled'}\nAuto Status View: ${s.autoStatusView ? '✅ Enabled' : '❌ Disabled'}\nAuto Status Like: ${s.autoStatusLike ? '✅ Enabled' : '❌ Disabled'}\nAuto Sticker: ${s.autoSticker ? '✅ Enabled' : '❌ Disabled'}\nAuto Bio: ${s.autoBio ? '✅ Enabled' : '❌ Disabled'}\n\nCommands:\n.autoread on/off\n.autotyping on/off\n.autoreact on/off\n.autoreply on/off\n.autostatus on/off\n.autostatuslike on/off\n.autosticker on/off\n.autobio on/off\n.autoall on/off - All at once\n.autolevel - check your level\n\n🩸 BLOOD POISON`)
     }
   },
 
