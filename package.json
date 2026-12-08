@@ -23,7 +23,6 @@
     "multi-device",
     "ai-bot",
     "downloader",
-    "jimp": "^0.22.10"
     "games"
   ],
   "engines": {
@@ -62,7 +61,11 @@
     "node-cache": "^5.1.2",
     "wa-sticker-formatter": "^4.4.4",
     "yt-search": "^2.12.1",
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "jimp": "^0.22.10",
+    "pdfkit": "^2.0.0",
+    "docx": "^8.5.0",
+    "form-data": "^4.0.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"
