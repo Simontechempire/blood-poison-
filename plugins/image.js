@@ -28,13 +28,25 @@ const needImage = async (sock, from, m, reply, cmd) => {
   return true
 }
 
+// ── SAFE JIMP - No crash if jimp not installed ──
+function loadJimp() {
+  try { return require('jimp') } catch { return null }
+}
+
 const applyEffect = async (sock, from, m, reply, effectFn, caption) => {
   try {
-    const Jimp = require('jimp')
+    const Jimp = loadJimp()
+    if (!Jimp) {
+      // Fallback: send original image, don't crash
+      const buffer = await downloadBuffer(sock, m)
+      if (buffer) await sock.sendMessage(from, { image: buffer, caption: `${caption}\n\n⚠️ Image effects need jimp. Ask owner to add jimp to package.json\n🩸 BLOOD POISON` }, { quoted: m })
+      else await reply(`❌ Could not download image.\n⚠️ Image effects need jimp package.`)
+      return
+    }
     const buffer = await downloadBuffer(sock, m)
     if (!buffer) return reply(`❌ Could not download image.`)
     const image = await Jimp.read(buffer)
-    await effectFn(image)
+    await effectFn(image, Jimp)
     const out = await image.getBufferAsync(Jimp.MIME_JPEG)
     await sock.sendMessage(from, { image: out, caption: `${caption}\n🩸 BLOOD POISON` }, { quoted: m })
   } catch (e) { await reply(`❌ Failed: ${e.message}`) }
@@ -47,17 +59,16 @@ module.exports = [
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       if (!(await needImage(sock, from, m, reply, 'wanted'))) return
-      await applyEffect(sock, from, m, reply, async (img) => {
+      await applyEffect(sock, from, m, reply, async (img, Jimp) => {
         img.greyscale().contrast(0.3).brightness(-0.1)
-        // Add red border
-        const Jimp = require('jimp')
+        // FIXED: No _rgba hack - create new canvas and composite, then copy bitmap properly
         const w = img.bitmap.width, h = img.bitmap.height
-        // Draw border by resizing canvas
         const border = new Jimp(w + 20, h + 80, '#8B0000')
         border.composite(img, 10, 70)
-        // Replace image bitmap
-        img.bitmap = border.bitmap
-        img._rgba = border._rgba
+        // Copy border data back into img correctly
+        img.bitmap.width = border.bitmap.width
+        img.bitmap.height = border.bitmap.height
+        img.bitmap.data = border.bitmap.data
       }, `🚨 *WANTED*\nReward: 1,000,000\nDead or Alive`)
     }
   },
@@ -67,11 +78,9 @@ module.exports = [
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       if (!(await needImage(sock, from, m, reply, 'jail'))) return
-      await applyEffect(sock, from, m, reply, async (img) => {
+      await applyEffect(sock, from, m, reply, async (img, Jimp) => {
         img.greyscale().contrast(0.2)
-        const Jimp = require('jimp')
         const w = img.bitmap.width, h = img.bitmap.height
-        // Draw 5 vertical bars
         for (let i = 0; i < 5; i++) {
           const x = Math.floor((w / 5) * i + w / 10)
           for (let y = 0; y < h; y++) {
@@ -103,7 +112,6 @@ module.exports = [
       if (!(await needImage(sock, from, m, reply, 'trigger'))) return
       await applyEffect(sock, from, m, reply, async (img) => {
         img.contrast(0.4).brightness(0.1)
-        // Add red tint by blending
         img.color([{ apply: 'red', params: [30] }])
       }, `😡 *TRIGGERED*`)
     }
@@ -183,8 +191,7 @@ module.exports = [
       if (!(await needImage(sock, from, m, reply, 'memeimage'))) return
       if (!text) return reply(`❌ Usage: .memeimage <top text> | <bottom text>\nExample: .memeimage When you see BLOOD | You run`)
       const [top, bottom] = text.split('|').map(s => (s || '').trim())
-      await applyEffect(sock, from, m, reply, async (img) => {
-        const Jimp = require('jimp')
+      await applyEffect(sock, from, m, reply, async (img, Jimp) => {
         const font = await Jimp.loadFont(Jimp.FONT_SANS_32_WHITE)
         if (top) img.print(font, 10, 10, { text: top.toUpperCase(), alignmentX: Jimp.HORIZONTAL_ALIGN_CENTER }, img.bitmap.width - 20)
         if (bottom) img.print(font, 10, img.bitmap.height - 50, { text: bottom.toUpperCase(), alignmentX: Jimp.HORIZONTAL_ALIGN_CENTER }, img.bitmap.width - 20)
@@ -280,6 +287,45 @@ module.exports = [
       if (!(await needImage(sock, from, m, reply, 'rotate'))) return
       const deg = parseInt(text) || 90
       await applyEffect(sock, from, m, reply, async (img) => { img.rotate(deg) }, `🔄 *ROTATED*\nDegrees: ${deg}`)
+    }
+  },
+
+  // ── NEW: ADDED MISSING ──
+  {
+    name: "invert",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      if (!(await needImage(sock, from, m, reply, 'invert'))) return
+      await applyEffect(sock, from, m, reply, async (img) => { img.invert() }, `🔄 *INVERTED*`)
+    }
+  },
+
+  {
+    name: "sepia",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      if (!(await needImage(sock, from, m, reply, 'sepia'))) return
+      await applyEffect(sock, from, m, reply, async (img) => { img.sepia() }, `📸 *SEPIA*`)
+    }
+  },
+
+  {
+    name: "vintage",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      if (!(await needImage(sock, from, m, reply, 'vintage'))) return
+      await applyEffect(sock, from, m, reply, async (img) => { img.sepia().brightness(-0.05).contrast(0.1) }, `📷 *VINTAGE*`)
+    }
+  },
+
+  {
+    name: "resize",
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!(await needImage(sock, from, m, reply, 'resize'))) return
+      const size = parseInt(text) || 512
+      if (size < 50 || size > 2000) return reply(`❌ Size must be 50-2000.\nExample: .resize 512`)
+      await applyEffect(sock, from, m, reply, async (img) => { img.resize(size, Jimp.AUTO) }, `📐 *RESIZED*\nWidth: ${size}px`)
     }
   },
 
