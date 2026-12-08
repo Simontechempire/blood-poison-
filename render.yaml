@@ -1,0 +1,32 @@
+services:
+    - type: web
+    name: blood-poison-bot
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+            - key: NODE_ENV
+        value: production
+            - key: PORT
+        value: 10000
+            - key: OWNER_NUMBER
+        sync: false
+            - key: OWNER_NAME
+        value: Faceless Tech
+            - key: BOT_NAME
+        value: BLOOD POISON
+            - key: PREFIX
+        value: .
+            - key: OPENAI_API_KEY
+        sync: false
+            - key: GEMINI_API_KEY
+        sync: false
+            - key: WEATHER_API_KEY
+        sync: false
+    disk:
+      name: blood-data
+      mountPath: /opt/render/project/src/sessions
+      sizeGB: 1
+    healthCheckPath: /
+    autoDeploy: true
