@@ -1,9 +1,16 @@
 // ═══════════════════════════════════════════════════
 // 🩸 BLOOD POISON BOT - CONFIG
 // POWERED BY FACELESS TECH
+// Main Owner: Faceless - 2348071569915
+// Rule: Linker = Owner of HIS session. Main Owner = Owner of ALL.
 // ═══════════════════════════════════════════════════
 
 require('dotenv').config()
+
+// ── MAIN OWNER - NEVER CHANGE, HARDCODED FALLBACK ──
+// Even if .env / Render env is empty, bot still knows its Main Owner
+const MAIN_OWNER = '2348071569915'
+const MAIN_OWNER_NAME = 'Faceless Tech'
 
 module.exports = {
 
@@ -20,15 +27,22 @@ module.exports = {
   watermark: "🩸 BLOOD POISON",
   copyright: "© 2026 Faceless Tech - All Rights Reserved",
 
-  // ── OWNER ───────────────────────────────────────
-  ownerName: "Faceless Tech",
+  // ── OWNER - MULTI-SESSION ───────────────────────
+  // mainOwner = Super Owner, controls ALL sessions
+  // ownerNumber / ownerNumbers = fallback for old code
+  // sessionOwner = linker, set per-session in index.js (sock.sessionOwner)
+  mainOwner: MAIN_OWNER,
+  mainOwnerNumber: MAIN_OWNER,
+  mainOwnerName: MAIN_OWNER_NAME,
+  mainOwnerJid: MAIN_OWNER + '@s.whatsapp.net',
+  ownerName: MAIN_OWNER_NAME,
   ownerNameShort: "Faceless",
-  ownerNumber: process.env.OWNER_NUMBER || "2340000000000",
+  ownerNumber: process.env.OWNER_NUMBER || MAIN_OWNER,
   ownerNumbers: [
-    process.env.OWNER_NUMBER || "2340000000000",
-    "2340000000000",
+    MAIN_OWNER,
+    process.env.OWNER_NUMBER || MAIN_OWNER,
   ],
-  ownerJid: (process.env.OWNER_NUMBER || "2340000000000") + "@s.whatsapp.net",
+  ownerJid: (process.env.OWNER_NUMBER || MAIN_OWNER) + "@s.whatsapp.net",
   ownerCountry: "Nigeria",
   ownerCity: "Lagos",
   ownerBio: "Faceless Tech | Creator of BLOOD POISON",
@@ -37,7 +51,7 @@ module.exports = {
   ownerWebsite: "https://facelesstech.com",
   ownerChannel: "https://whatsapp.com/channel/bloodpoison",
   ownerGroup: "https://chat.whatsapp.com/bloodpoison",
-  supportNumber: "2340000000000",
+  supportNumber: MAIN_OWNER,
   supportGroup: "https://chat.whatsapp.com/bloodpoison",
 
   // ── PREFIX & COMMAND ────────────────────────────
@@ -45,7 +59,7 @@ module.exports = {
   prefixes: [".", "!", "#", "/"],
   mainPrefix: ".",
   secondPrefix: "!",
-  commandMode: "public", // public | private | self
+  commandMode: "public",
   allowSelf: true,
   allowPublic: true,
   antiCall: false,
@@ -86,7 +100,6 @@ module.exports = {
   apiKey: process.env.API_KEY || "BLOOD-POISON-12345",
 
   // ── MENU PFPs - 4 RANDOM IMAGES ────────────────
-  // Every .menu / .alive picks RANDOM 1 of 4
   menuPics: [
     "https://i.postimg.cc/7LKjtbhy/cabc87650d2345668ca4c5d5708f728c.jpg",
     "https://i.postimg.cc/h4zNMDq6/9be83a9cc8e65d334e3c9bf77199bed7.jpg",
@@ -103,8 +116,8 @@ module.exports = {
   // ── MENU DESIGN ─────────────────────────────────
   menuHeader: "╭━━━〔 🩸 BLOOD POISON 〕━━━┈⊷",
   menuFooter: "╰━━━┈⊷\n🩸 BLOOD NEVER FORGETS\nPOWERED BY FACELESS TECH",
-  menuStyle: "box", // box | list | image
-  menuPerLine: 1, // 1 COMMAND PER LINE - NEVER CHANGE
+  menuStyle: "box",
+  menuPerLine: 1,
   menuShowCategoryCount: true,
   menuShowTotalCommands: true,
   menuShowUptime: true,
@@ -116,7 +129,7 @@ module.exports = {
   // ── GROUP DEFAULTS ──────────────────────────────
   group: {
     antilink: true,
-    antilinkAction: "kick", // kick | warn | delete
+    antilinkAction: "kick",
     antispam: true,
     antibadword: true,
     antibot: true,
@@ -130,7 +143,7 @@ module.exports = {
     detect: true,
     filter: true,
     warnLimit: 3,
-    warnAction: "kick", // kick | ban
+    warnAction: "kick",
     muteDuration: 60000,
     tagallLimit: 100,
     hidetagLimit: 100,
@@ -188,7 +201,7 @@ module.exports = {
 
   // ── LIMITS ──────────────────────────────────────
   limits: {
-    maxFileSize: 100 * 1024 * 1024, // 100MB
+    maxFileSize: 100 * 1024 * 1024,
     maxStickerSize: 1024 * 1024,
     maxVideoSize: 50 * 1024 * 1024,
     maxAudioSize: 20 * 1024 * 1024,
@@ -281,7 +294,7 @@ module.exports = {
   // ── LOGGING ─────────────────────────────────────
   logging: {
     enabled: true,
-    level: "info", // debug | info | warn | error
+    level: "info",
     logCommands: true,
     logGroups: true,
     logErrors: true,
@@ -309,7 +322,7 @@ module.exports = {
     repo: "https://github.com/facelesstech/BLOOD-POISON-BOT",
     channel: "https://whatsapp.com/channel/bloodpoison",
     group: "https://chat.whatsapp.com/bloodpoison",
-    support: "https://wa.me/2340000000000",
+    support: "https://wa.me/2348071569915",
     website: "https://facelesstech.com",
     youtube: "https://youtube.com/@facelesstech",
     tiktok: "https://tiktok.com/@facelesstech",
@@ -346,11 +359,11 @@ module.exports = {
 
   // ── MISC ────────────────────────────────────────
   autoRestart: true,
-  restartTime: 86400000, // 24h
+  restartTime: 86400000,
   maxMemory: "512MB",
   debug: false,
   testMode: false,
   beta: false,
   maintenance: false,
   maintenanceMessage: "🩸 BLOOD POISON is under maintenance. Back soon!",
-  }
+    }
