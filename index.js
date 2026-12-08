@@ -22,6 +22,12 @@ const express = require('express')
 const axios = require('axios')
 const config = require('./config')
 const { checkAntilink } = require('./plugins/antilink.js')
+// Top:
+const { handlePoll } = require('./plugins/games.js')
+
+// Inside messages.upsert, BEFORE handle(sock, m, plugins):
+const pollHandled = await handlePoll(sock, m)
+if (pollHandled) continue
 const blocked = await checkAntilink(sock, m)
 if (blocked) continue
 const { loadPlugins, handle } = require('./lib/handler')
