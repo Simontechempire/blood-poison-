@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>☠️ BLOOD POISON - CONTROL ROOM</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="blood-bg">
+<div class="blood-drip"></div>
+<div class="container dashboard">
+  <div class="skull">💀</div>
+  <h1 class="scary-title">BLOOD <span>POISON</span></h1>
+  <p class="subtitle scary">☠️ CONTROL ROOM - OWNER ONLY ☠️</p>
+  <p class="creepy">If you are not the owner... <span class="red">LEAVE NOW. YOUR IP HAS BEEN LOGGED.</span></p>
+
+  <div class="stats-grid">
+    <div class="stat-card blood-card"><h3>💀 SOULS</h3><p id="statUsers">0</p><small>Users Trapped</small></div>
+    <div class="stat-card blood-card"><h3>👥 GROUPS</h3><p id="statGroups">0</p><small>Groups Infected</small></div>
+    <div class="stat-card blood-card"><h3>📩 MESSAGES</h3><p id="statMessages">0</p><small>Messages Stolen</small></div>
+    <div class="stat-card blood-card"><h3>🚫 BANNED</h3><p id="statBanned">0</p><small>Banished Forever</small></div>
+    <div class="stat-card blood-card"><h3>⚠️ WARNINGS</h3><p id="statWarnings">0</p><small>Last Warnings</small></div>
+    <div class="stat-card blood-card"><h3>⏱️ UPTIME</h3><p id="statUptime">0s</p><small>Alive Since</small></div>
+  </div>
+
+  <div class="card danger-card">
+    <h2>🩸 LIVE ACTIVITY - IT SEES ALL</h2>
+    <div id="activityLog" class="activity-log">
+      <p>🩸 Bot awakened...</p>
+      <p>👁️ Watching 0 chats...</p>
+      <p>💀 Antidelete armed...</p>
+    </div>
+    <button onclick="refreshStats()" class="danger-btn">🔄 REFRESH THE FEAR</button>
+    <button onclick="clearLogs()" class="danger-btn">🧹 Bury Evidence</button>
+  </div>
+
+  <div class="card danger-card">
+    <h2>☠️ ACTIVE SESSIONS</h2>
+    <div id="sessionsList" class="sessions-list">
+      <p>Loading victims...</p>
+    </div>
+  </div>
+
+  <div class="card danger-card">
+    <h2>🚨 DANGER ZONE</h2>
+    <button onclick="restartBot()" class="danger-btn red-btn">☠️ RESTART THE BEAST</button>
+    <button onclick="backupDB()" class="danger-btn">💾 Steal Backup</button>
+    <p class="creepy-small">⚠️ Do not press restart unless you want it angry.</p>
+  </div>
+
+  <div class="links">
+    <a href="/">← Back To Pairing Hell</a>
+  </div>
+  <p class="footer">🩸 BLOOD POISON - You are being watched.<br><span id="ipDisplay">IP: Logging...</span></p>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
