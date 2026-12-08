@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>☠️ BLOOD POISON - ENTER IF YOU DARE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="blood-bg">
+<div class="blood-drip"></div>
+<div class="container">
+  <div class="skull">💀</div>
+  <div class="warning-blink">⚠️ WARNING ⚠️</div>
+  <h1 class="scary-title">BLOOD <span>POISON</span></h1>
+  <p class="subtitle scary">☠️ ONCE YOU PAIR, THERE IS NO GOING BACK ☠️</p>
+  <p class="creepy">This bot sees everything. Deletes nothing. Forgets nothing.<br>Your messages... your groups... your secrets...<br><span class="red">ALL BELONG TO THE POISON NOW.</span></p>
+
+  <div class="card danger-card">
+    <h2>🩸 LINK YOUR SOUL - I MEAN WHATSAPP</h2>
+    <p class="desc">Enter your number. If you dare.<br>Example: <b>2348012345678</b><br><small>⚠️ By pairing, you agree to be watched.</small></p>
+
+    <input type="tel" id="number" placeholder="Enter number... if you are brave" maxlength="15" inputmode="numeric">
+    <button id="getCodeBtn" onclick="getCode()">☠️ SUMMON PAIRING CODE ☠️</button>
+
+    <div id="codeBox" class="code-box hidden">
+      <p>☠️ YOUR CURSED CODE ☠️</p>
+      <div id="pairingCode" class="code scary-code">--------</div>
+      <p class="steps">
+        1. Open WhatsApp with trembling hands<br>
+        2. Linked Devices<br>
+        3. Link with phone number instead<br>
+        4. Enter the code... <b>BEFORE IT EXPIRES</b>
+      </p>
+      <button onclick="copyCode()" class="copy-btn">📋 Copy Cursed Code</button>
+      <p class="timer">⏳ Code expires in <span id="countdown">60</span>s - Hurry...</p>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+  <div class="card small scary-stats">
+    <h3>💀 VICTIMS PAIRED 💀</h3>
+    <p>Uptime: <span id="uptime">Loading...</span></p>
+    <p>Souls Trapped: <span id="users">-</span> | Groups Infected: <span id="groups">-</span></p>
+    <p>Status: <span id="botStatus" class="online">● WATCHING YOU...</span></p>
+    <p class="creepy-small">👁️ 127 people are watching this page right now...</p>
+  </div>
+
+  <div class="links">
+    <a href="/dashboard.html" class="danger-link">☠️ ENTER DASHBOARD - IF YOU DARE</a>
+    <a href="https://wa.me/2340000000000" target="_blank">💬 Beg Owner For Mercy</a>
+  </div>
+
+  <p class="footer">🩸 BLOOD POISON v1.0 | You were warned...<br>© 2026 - No Escape</p>
+  <p class="whisper">...it knows you are reading this...</p>
+</div>
+<script src="script.js"></script>
+</body>
+      </html>
