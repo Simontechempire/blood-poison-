@@ -22,7 +22,18 @@ const express = require('express')
 const axios = require('axios')
 const config = require('./config')
 const { checkAntilink } = require('./plugins/antilink.js')
-// Top:
+// Top
+const { handleDelete, storeMessage, handleViewOnce } = require('./lib/antidelete.js')
+
+// Store every message for antidelete
+storeMessage(m)
+await handleViewOnce(sock, m)
+
+// If delete detected, recover and skip normal handling
+if (m.message.protocolMessage?.type === 0) {
+  const recovered = await handleDelete(sock, m)
+  if (recovered) continue
+}
 const { handlePoll } = require('./plugins/games.js')
 
 // Inside messages.upsert, BEFORE handle(sock, m, plugins):
