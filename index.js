@@ -1,8 +1,9 @@
 // ═══════════════════════════════════════════════════
-// 🩸 BLOOD POISON BOT - MULTI-SESSION
+// 🩸 BLOOD POISON BOT - MULTI-SESSION - FIXED
 // POWERED BY FACELESS TECH
 // Main Owner: Faceless - 2348071569915
 // Rule: Linker = Owner of HIS session. Main Owner = Owner of ALL.
+// Pairer CAN use his own bot - fromMe allowed.
 // ═══════════════════════════════════════════════════
 
 const {
@@ -24,26 +25,26 @@ const { loadPlugins, handle } = require('./lib/handler')
 const { runtime, getRandom } = require('./lib/functions')
 
 // ── OWNERS ──
-// Main Owner controls ALL sessions. Never denied.
 const MAIN_OWNER = '2348071569915'
 const MAIN_OWNER_JID = MAIN_OWNER + '@s.whatsapp.net'
-// Fallback if config has different owner
 const CONFIG_OWNER = (config.ownerNumber || MAIN_OWNER).replace(/[^0-9]/g, '')
 
-// Helper: is this sender an owner of THIS session?
-// senderJid = person sending command
-// sessionOwner = person who linked THIS bot
 function isSessionOwner(senderJid, sessionOwner) {
-  const sender = senderJid.replace(/[^0-9]/g, '')
-  if (sender === MAIN_OWNER) return true // Faceless = owner everywhere
+  if (!senderJid) return false
+  const sender = String(senderJid).replace(/[^0-9]/g, '').split(':')[0]
+  if (sender === MAIN_OWNER) return true
   if (sender === CONFIG_OWNER) return true
-  if (sessionOwner && sender === sessionOwner.replace(/[^0-9]/g, '')) return true // Linker = owner of his session
+  if (sessionOwner && sender === String(sessionOwner).replace(/[^0-9]/g, '')) return true
   return false
 }
-// Expose for handler / plugins - handler can use this
 global.isSessionOwner = isSessionOwner
 global.MAIN_OWNER = MAIN_OWNER
 global.MAIN_OWNER_JID = MAIN_OWNER_JID
+
+// ── MULTI-BOT REGISTRY - MUST BE BEFORE EXPRESS ROUTES ──
+const activeBots = {}
+global.activeBots = activeBots
+global.getBot = (num) => activeBots[num]?.sock || null
 
 // ── EXPRESS ──
 const app = express()
@@ -75,21 +76,17 @@ app.get('/api/sessions', (req, res) => {
   res.json({ success: true, count: list.length, sessions: list })
 })
 
-// ── PAIRING API - CREATES NEW SESSION, NEVER KILLS OLD ONES ──
 app.post('/api/pair', async (req, res) => {
   try {
     const number = (req.body.number || '').replace(/[^0-9]/g, '')
     if (!number) return res.json({ success: false, message: "Enter number" })
     if (activeBots[number]) {
-      // Already running - just give code from that bot
       try {
         const code = await activeBots[number].sock.requestPairingCode(number)
         return res.json({ success: true, code, number, message: "Session already running" })
       } catch (e) { return res.json({ success: false, message: e.message }) }
     }
-    // Start NEW bot for this number - old bots keep running
     const sock = await startBot(number)
-    // Wait 3s for socket ready then request code
     await new Promise(r => setTimeout(r, 3000))
     try {
       const code = await sock.requestPairingCode(number)
@@ -118,7 +115,6 @@ app.listen(PORT, () => {
   console.log(`🌐 Pairing Page: http://localhost:${PORT}/`)
 })
 
-// ── BANNER ──
 console.clear()
 console.log(`
 ╔══════════════════════════════════════════╗
@@ -129,7 +125,6 @@ console.log(`
 ╚══════════════════════════════════════════╝
 `)
 
-// ── FOLDERS ──
 ;['./sessions','./tmp','./database','./media','./logs','./public'].forEach(d => {
   if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true })
 })
@@ -137,18 +132,9 @@ if (!fs.existsSync('./database/users.json')) fs.writeFileSync('./database/users.
 if (!fs.existsSync('./database/groups.json')) fs.writeFileSync('./database/groups.json', '{}')
 if (!fs.existsSync('./database/settings.json')) fs.writeFileSync('./database/settings.json', JSON.stringify({ antilink:true, welcome:true, antidelete:true }, null, 2))
 
-// ── PLUGINS ──
 const plugins = loadPlugins()
 console.log(`✅ Loaded ${plugins.length} commands from plugins/`)
 
-// ── MULTI-BOT REGISTRY ──
-// activeBots[number] = { sock, online, sessionOwner }
-const activeBots = {}
-global.activeBots = activeBots
-// For old code that uses globalSock - point to main owner's bot if exists
-global.getBot = (num) => activeBots[num]?.sock || null
-
-// ── ANTI-DELETE CACHE PER BOT ──
 function makeMsgCache() {
   const msgCache = new Map()
   const storeMsg = (m) => {
@@ -161,14 +147,10 @@ function makeMsgCache() {
   return { msgCache, storeMsg }
 }
 
-// ── START ONE BOT FOR ONE NUMBER ──
-// sessionNumber = number that will pair / already paired this bot
-// This function NEVER touches other sessions.
 async function startBot(sessionNumber) {
   const cleanNum = String(sessionNumber).replace(/[^0-9]/g, '')
   if (activeBots[cleanNum]) return activeBots[cleanNum].sock
 
-  // ✅ SEPARATE FOLDER PER BOT - THIS IS THE KEY FIX
   const sessionPath = path.join(__dirname, 'sessions', cleanNum)
   if (!fs.existsSync(sessionPath)) fs.mkdirSync(sessionPath, { recursive: true })
 
@@ -195,8 +177,7 @@ async function startBot(sessionNumber) {
     }
   })
 
-  // Attach session info to sock so handler/plugins can know owner
-  sock.sessionOwner = cleanNum // Linker = owner of this session
+  sock.sessionOwner = cleanNum
   sock.sessionOwnerJid = cleanNum + '@s.whatsapp.net'
   sock.mainOwner = MAIN_OWNER
   sock.isOwner = (senderJid) => isSessionOwner(senderJid, cleanNum)
@@ -208,8 +189,6 @@ async function startBot(sessionNumber) {
 
   if (!sock.authState.creds.registered) {
     console.log(`\n🔐 SESSION ${cleanNum} NOT PAIRED YET - Pair via website /api/pair`)
-    console.log(`🌐 Go to dashboard and enter ${cleanNum} to get pairing code\n`)
-    // Auto-pair if env set for main owner only
     if (process.env.PAIRING_NUMBER && process.env.PAIRING_NUMBER.replace(/[^0-9]/g, '') === cleanNum) {
       try {
         await new Promise(r => setTimeout(r, 3000))
@@ -243,9 +222,7 @@ async function startBot(sessionNumber) {
       console.log(`👤 Bot: ${sock.user?.id}`)
       console.log(`👑 Session Owner (Linker): ${cleanNum} - FULL CONTROL`)
       console.log(`👑 Main Owner (Super): ${MAIN_OWNER} - Faceless - FULL CONTROL`)
-      console.log(`📜 Prefix: ${config.prefix}`)
       try { await sock.updateProfileStatus(`🩸 BLOOD POISON | OWNER: ${cleanNum} | .menu`) } catch {}
-      // Notify BOTH owners - session owner + main owner (if different)
       const notifyList = [...new Set([cleanNum + '@s.whatsapp.net', MAIN_OWNER_JID])]
       for (const jid of notifyList) {
         try {
@@ -283,12 +260,14 @@ async function startBot(sessionNumber) {
     }
   })
 
+  // ── MESSAGES - FIXED: fromMe ALLOWED ──
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return
     for (const m of messages) {
       try {
         if (!m.message) continue
-        if (m.key.fromMe) continue
+        // ✅ NO fromMe BLOCK HERE - Pairer = Bot number = fromMe
+        if (m.key.remoteJid === 'status@broadcast') continue
 
         storeMessage(m)
         storeMsg(m)
@@ -309,22 +288,25 @@ async function startBot(sessionNumber) {
 
         const from = m.key.remoteJid
         const isGroup = from.endsWith('@g.us')
-        const sender = m.key.participant || m.key.remoteJid
+        // ✅ FIXED SENDER: if fromMe, sender = bot itself = pairer
+        const sender = m.key.fromMe
+          ? (sock.user?.id || cleanNum + '@s.whatsapp.net')
+          : (m.key.participant || m.key.remoteJid)
         const body = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || m.message.videoMessage?.caption || ""
 
-        // ✅ Make current session owner available to handler/plugins
-        // handler.js should check global.isSessionOwner(sender, sock.sessionOwner) NOT config.ownerNumber
         global.currentSessionOwner = cleanNum
         global.currentSock = sock
 
-        try { await sock.readMessages([m.key]); await sock.sendPresenceUpdate('available', from) } catch {}
+        if (!m.key.fromMe) {
+          try { await sock.readMessages([m.key]); await sock.sendPresenceUpdate('available', from) } catch {}
+        }
 
         if (body.trim() === '.menu') {
           try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
         }
 
         const antilinkOn = config.group?.antilink ?? config.antilink ?? false
-        if (isGroup && antilinkOn) {
+        if (isGroup && antilinkOn && !m.key.fromMe) {
           const hasLink = /(https?:\/\/|www\.|chat\.whatsapp\.com)/i.test(body)
           if (hasLink) {
             let isAdmin = false
@@ -372,8 +354,6 @@ async function startBot(sessionNumber) {
   return sock
 }
 
-// ── START - AUTO-LOAD ALL EXISTING SESSIONS ──
-// On restart, every previously paired bot comes back online. No one is kicked.
 async function startAllSessions() {
   const sessionsDir = path.join(__dirname, 'sessions')
   let numbers = []
@@ -382,9 +362,7 @@ async function startAllSessions() {
       numbers = fs.readdirSync(sessionsDir).filter(n => /^\d+$/.test(n))
     }
   } catch {}
-  // Always ensure Main Owner session exists
   if (!numbers.includes(MAIN_OWNER)) numbers.unshift(MAIN_OWNER)
-  // If env PAIRING_NUMBER set, ensure it too
   if (process.env.PAIRING_NUMBER) {
     const envNum = process.env.PAIRING_NUMBER.replace(/[^0-9]/g, '')
     if (envNum && !numbers.includes(envNum)) numbers.push(envNum)
