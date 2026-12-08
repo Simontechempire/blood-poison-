@@ -1,6 +1,3 @@
-Here - *README v2 - WORLD CLASS EDITION* ☠️ Nobody has this one:
-
-### FILE: `README.md`
 <p align="center">
   <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=200&section=header&text=BLOOD%20POISON&fontSize=70&fontColor=ffffff&animation=twinkling&desc=☠️%20ONCE%20YOU%20PAIR%20THERE%20IS%20NO%20GOING%20BACK%20☠️&descAlignY=75" width="100%"/>
 </p>
@@ -66,6 +63,8 @@ Here - *README v2 - WORLD CLASS EDITION* ☠️ Nobody has this one:
 + ✅ 150+ Real Commands - Not Fake Menu, All Working
 - ❌ NO Fake Buttons, NO Fake Features, NO Copy-Paste Lies
 - ❌ NO Termux Only, NO QR Only, NO Paid Panel
+```
+
 ---
 
 ## 📑 TABLE OF CONTENTS
@@ -97,48 +96,24 @@ Here - *README v2 - WORLD CLASS EDITION* ☠️ Nobody has this one:
 
 ## ✨ FEATURES
 
-<table>
-<tr>
-<td width="50%" valign="top">
+| 🛡️ PROTECTION | ⬇️ DOWNLOADER |
+| --- | --- |
+| 🔗 Antilink - Kills all links instantly | `.play` - YouTube music in seconds |
+| 📢 Antispam - Flood detection | `.ytmp4` - YouTube video HD |
+| 🤖 Antibot - Fake bots executed | `.tiktok` - TikTok no watermark |
+| 🌊 Antiflood - 5 msgs / 10 sec = kick | `.igdl` - Instagram reels / photos |
+| ⚔️ Antiraid - Mass join protection | `.fbdl` - Facebook video |
+| 🗑️ Antidelete - Recovers deleted msgs | `.apk` - Download any APK |
+| 🤬 Antibadword - Bad words = warn | `.tictactoe` - Play with friend |
+| 🏷️ Antitag - Anti hidetag spam | `.truth` `.dare` `.joke` `.roast` |
 
-### 🛡️ PROTECTION
-- 🔗 Antilink - Kills all links instantly
-- 📢 Antispam - Flood detection
-- 🤖 Antibot - Fake bots executed
-- 🌊 Antiflood - 5 msgs / 10 sec = kick
-- ⚔️ Antiraid - Mass join protection
-- 🗑️ Antidelete - Recovers deleted msgs
-- 🤬 Antibadword - Bad words = warn
-- 🏷️ Antitag - Anti hidetag spam
-
-### 🤖 AI ZONE
-- `.ai` - Chat with AI
-- `.gpt` - GPT-4 style answers
-- `.gemini` - Google Gemini
-- `.imagine` - Text to image
-- `.summarize` - Summarize long text
-
-</td>
-<td width="50%" valign="top">
-
-### ⬇️ DOWNLOADER
-- `.play` - YouTube music in seconds
-- `.ytmp4` - YouTube video HD
-- `.tiktok` - TikTok no watermark
-- `.igdl` - Instagram reels / photos
-- `.fbdl` - Facebook video
-- `.apk` - Download any APK
-
-### 🎮 GAMES + FUN
-- `.slots` `.dice` `.coinflip` `.rps`
-- `.tictactoe` - Play with friend
-- `.truth` `.dare` `.joke` `.roast`
-- `.ship` - Love calculator
-- `.hug` `.slap` `.kiss` `.kill`
-
-</td>
-</tr>
-</table>
+| 🤖 AI ZONE | 🎮 GAMES + FUN |
+| --- | --- |
+| `.ai` - Chat with AI | `.slots` `.dice` `.coinflip` `.rps` |
+| `.gpt` - GPT-4 style answers | `.ship` - Love calculator |
+| `.gemini` - Google Gemini | `.hug` `.slap` `.kiss` `.kill` |
+| `.imagine` - Text to image | `.tictactoe` - Play with friend |
+| `.summarize` - Summarize long text | `.truth` `.dare` `.joke` `.roast` |
 
 > *+ 120 MORE COMMANDS INSIDE - SCROLL DOWN 👇*
 
@@ -148,17 +123,20 @@ Here - *README v2 - WORLD CLASS EDITION* ☠️ Nobody has this one:
 
 <details>
 <summary><b>📂 01 - GENERAL (10)</b></summary>
-Command	Use
-`.menu`	Show scary menu with 4 PFPs
-`.ping`	Check bot speed
-`.alive`	Is bot alive?
-`.info`	Bot info + stats
-`.owner`	Contact owner
-`.speed`	Speed test
-`.uptime`	How long bot awake
-`.botinfo`	Full bot details
-`.rules`	Group rules
-`.help`	Help menu
+
+| Command | Use |
+| --- | --- |
+| `.menu` | Show scary menu with 4 PFPs |
+| `.ping` | Check bot speed |
+| `.alive` | Is bot alive? |
+| `.info` | Bot info + stats |
+| `.owner` | Contact owner |
+| `.speed` | Speed test |
+| `.uptime` | How long bot awake |
+| `.botinfo` | Full bot details |
+| `.rules` | Group rules |
+| `.help` | Help menu |
+
 </details>
 
 <details>
@@ -261,28 +239,33 @@ Command	Use
 <p align="center">
   <a href="https://dashboard.render.com/select-repo?type=web"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"/></a>
 </p>
-Step 1: Fork this repo (Top right ⭐ Fork)
-Step 2: Go to https://dashboard.render.com → New → Web Service
-Step 3: Connect GitHub → Pick BLOOD-POISON-BOT
-Step 4: Build Command: npm install
-Step 5: Start Command: npm start
-Step 6: Env Vars:
-        OWNER_NUMBER = 2348012345678  (Your number, no +)
-        OWNER_NAME = Your Name
-        GEMINI_API_KEY = (Optional)
-Step 7: Deploy → Wait 2 mins → Open URL
-Step 8: Enter number → Get Code → Pair in WhatsApp → DONE 🩸
+
+1. Fork this repo (Top right ⭐ Fork)
+2. Go to https://dashboard.render.com → New → Web Service
+3. Connect GitHub → Pick BLOOD-POISON-BOT
+4. Build Command: `npm install`
+5. Start Command: `npm start`
+6. Env Vars: `OWNER_NUMBER = 2348012345678` (Your number, no +) / `OWNER_NAME = Your Name` / `GEMINI_API_KEY = (Optional)`
+7. Deploy → Wait 2 mins → Open URL
+8. Enter number → Get Code → Pair in WhatsApp → DONE 🩸
+
 ### *Method 2 - Local / VPS / Termux*
+
+```bash
 git clone https://github.com/facelesstech/BLOOD-POISON-BOT.git
 cd BLOOD-POISON-BOT
 npm install
 cp .env.example .env
 # Edit .env - put your OWNER_NUMBER
 npm start
+```
+
 ### *Method 3 - Panel / Replit*
+
 1. Import from GitHub
-2. Run: npm install && npm start
+2. Run: `npm install && npm start`
 3. Open Webview → Pair
+
 > *🔥 PRO TIP:* Render Free sleeps after 15 mins. Keep it awake FREE with UptimeRobot:
 > Go to https://uptimerobot.com → Add Monitor → Paste your Render URL → Every 5 mins → Bot never sleeps.
 
@@ -293,14 +276,17 @@ npm start
 <p align="center">
   <img src="https://i.postimg.cc/XXXX/pairing-demo.gif" width="300" alt="Pairing Demo"/>
 </p>
-STEP	ACTION	TIME
-**1**	Open your Render URL	5s
-**2**	Enter number `2348012345678`	5s
-**3**	Click **☠️ SUMMON PAIRING CODE**	2s
-**4**	WhatsApp → Settings → Linked Devices	10s
-**5**	Link with phone number instead	5s
-**6**	Enter 8-digit code	5s
-**7**	✅ **BOT IS YOURS**	**DONE**
+
+| STEP | ACTION | TIME |
+| --- | --- | --- |
+| **1** | Open your Render URL | 5s |
+| **2** | Enter number `2348012345678` | 5s |
+| **3** | Click **☠️ SUMMON PAIRING CODE** | 2s |
+| **4** | WhatsApp → Settings → Linked Devices | 10s |
+| **5** | Link with phone number instead | 5s |
+| **6** | Enter 8-digit code | 5s |
+| **7** | ✅ **BOT IS YOURS** | **DONE** |
+
 > ⚠️ Code dies in *60 seconds*. Be fast or summon again.
 > ⚠️ Use a *SECOND* number for bot, not your main number, to avoid ban.
 
@@ -319,6 +305,8 @@ STEP	ACTION	TIME
 ## ⚙️ CONFIG
 
 ### `config.js`
+
+```js
 module.exports = {
   ownerNumber: "2348012345678",
   ownerName: "Faceless Tech",
@@ -330,13 +318,16 @@ module.exports = {
     "https://i.postimg.cc/XXXX/menu3.jpg",
     "https://i.postimg.cc/XXXX/menu4.jpg"
   ],
-  // Protection - All ON by default
   antilink: true,
   antispam: true,
   antibot: true,
   antidelete: true
 }
+```
+
 ### `.env`
+
+```env
 OWNER_NUMBER=2348012345678
 OWNER_NAME=Faceless Tech
 BOT_NAME=BLOOD POISON
@@ -344,11 +335,14 @@ PREFIX=.
 PORT=10000
 GEMINI_API_KEY=your_key_here
 WEATHER_API_KEY=your_key_here
+```
+
 ---
 
 ## 📁 PROJECT STRUCTURE
+
+```text
 🩸 BLOOD-POISON-BOT/
-│
 ├── 📄 package.json        → Dependencies + Scripts
 ├── 📄 config.js           → Owner + Bot Name + PFPs
 ├── 📄 index.js            → Main Engine - Connect + Events
@@ -356,9 +350,8 @@ WEATHER_API_KEY=your_key_here
 ├── 📄 .gitignore          → Protects Sessions + Env
 ├── 📄 render.yaml         → Render Deploy Config
 ├── 📄 README.md           → You Are Here
-│
 ├── 📁 plugins/             → 16 Files | 150+ Commands
-│   ├── menu.js            → .menu - 1 command per line + 4 PFPs
+│   ├── menu.js            → .menu
 │   ├── general.js         → 01 GENERAL
 │   ├── owner.js           → 02 OWNER
 │   ├── group.js           → 03 GROUP + 04 SETTINGS
@@ -373,44 +366,41 @@ WEATHER_API_KEY=your_key_here
 │   ├── fun.js             → 13 FUN ZONE
 │   ├── games.js           → 14 GAMES
 │   └── reactions.js       → 15 REACTIONS
-│
 ├── 📁 lib/                → 6 Files | Core Engine
 │   ├── handler.js         → Command Loader + Ban Check
 │   ├── connect.js         → Baileys + Pairing Code
 │   ├── database.js        → Users / Groups / Settings
-│   ├── functions.js       → Helpers - Runtime, Format, etc
+│   ├── functions.js       → Helpers
 │   ├── sticker.js         → Sticker Maker
 │   └── antidelete.js      → Antidelete Engine
-│
-├── 📁 public/             → Scary Pairing + Dashboard
+├── 📁 public/             → Pairing + Dashboard
 │   ├── index.html         → ☠️ Pairing Page
 │   ├── dashboard.html     → 💀 Control Room
 │   ├── style.css          → Blood Red Horror Theme
 │   └── script.js          → Pairing + Stats Logic
-│
 ├── 📁 database/           → JSON DB
 │   ├── users.json
 │   ├── groups.json
 │   └── settings.json
-│
 ├── 📁 media/              → Menu PFPs (4 Images)
 ├── 📁 sessions/           → WhatsApp Sessions (Auto)
 └── 📁 tmp/                → Temp Downloads (Auto-Cleaned)
+```
+
 ---
 
 ## 🛡️ PROTECTION SYSTEM
 
-<p align="center">
-PROTECTION	WHAT IT DOES	PUNISHMENT
-🔗 **Antilink**	Deletes WhatsApp / Telegram / YouTube links	⚠️ Warn → Kick
-📢 **Antispam**	Detects same msg repeated	⚠️ Warn → Mute
-🤖 **Antibot**	Detects other bots	🚫 Instant Kick
-🌊 **Antiflood**	5 msgs in 10 sec	🔇 Mute 5 mins
-⚔️ **Antiraid**	5 joins in 1 min	🔒 Lock Group
-🗑️ **Antidelete**	Recovers deleted msg	👁️ Exposes Sender
-🤬 **Antibadword**	Bad words list	⚠️ Warn
-🏷️ **Antitag**	Anti hidetag spam	⚠️ Warn → Kick
-</p>
+| PROTECTION | WHAT IT DOES | PUNISHMENT |
+| --- | --- | --- |
+| 🔗 **Antilink** | Deletes WhatsApp / Telegram / YouTube links | ⚠️ Warn → Kick |
+| 📢 **Antispam** | Detects same msg repeated | ⚠️ Warn → Mute |
+| 🤖 **Antibot** | Detects other bots | 🚫 Instant Kick |
+| 🌊 **Antiflood** | 5 msgs in 10 sec | 🔇 Mute 5 mins |
+| ⚔️ **Antiraid** | 5 joins in 1 min | 🔒 Lock Group |
+| 🗑️ **Antidelete** | Recovers deleted msg | 👁️ Exposes Sender |
+| 🤬 **Antibadword** | Bad words list | ⚠️ Warn |
+| 🏷️ **Antitag** | Anti hidetag spam | ⚠️ Warn → Kick |
 
 > *3 Warnings = Auto Kick. No mercy.*
 > *Antidelete recovers: Text, Image, Video, Audio, Sticker, Document, View-Once.*
@@ -418,11 +408,14 @@ PROTECTION	WHAT IT DOES	PUNISHMENT
 ---
 
 ## 🤖 AI BRAIN
-AI	Command	Free?
-🧠 Gemini	`.gemini <question>`	✅ Free
-🤖 GPT	`.gpt <question>`	✅ Free
-🎨 Imagine	`.imagine a demon in blood`	✅ Free
-💬 AI Chat	`.ai hello`	✅ Free
+
+| AI | Command | Free? |
+| --- | --- | --- |
+| 🧠 Gemini | `.gemini <question>` | ✅ Free |
+| 🤖 GPT | `.gpt <question>` | ✅ Free |
+| 🎨 Imagine | `.imagine a demon in blood` | ✅ Free |
+| 💬 AI Chat | `.ai hello` | ✅ Free |
+
 Get free key: https://aistudio.google.com → Create API Key → Paste in `.env` as `GEMINI_API_KEY`
 
 ---
@@ -478,13 +471,16 @@ A: Add `GEMINI_API_KEY` in Render Env Vars. Get free from https://aistudio.googl
 ---
 
 ## 🐛 TROUBLESHOOTING
-ERROR	FIX
-`Session not found`	Delete `sessions/` folder → Pair again
-`Pairing code expired`	Summon new code within 60s
-`Cannot find module`	Run `npm install` again
-`Port in use`	Change `PORT` in `.env` to `3001`
-`Bot not responding`	Check prefix is `.` - Type `.menu`
-`Render build failed`	Check `package.json` - `npm start` must exist
+
+| ERROR | FIX |
+| --- | --- |
+| `Session not found` | Delete `sessions/` folder → Pair again |
+| `Pairing code expired` | Summon new code within 60s |
+| `Cannot find module` | Run `npm install` again |
+| `Port in use` | Change `PORT` in `.env` to `3001` |
+| `Bot not responding` | Check prefix is `.` - Type `.menu` |
+| `Render build failed` | Check `package.json` - `npm start` must exist |
+
 ---
 
 ## 👑 OWNER
@@ -504,11 +500,13 @@ ERROR	FIX
 ---
 
 ## 🤝 CONTRIBUTING
+
 1. Fork this repo
-2. Create branch: git checkout -b feature/amazing
-3. Commit: git commit -m "Add amazing feature"
-4. Push: git push origin feature/amazing
+2. Create branch: `git checkout -b feature/amazing`
+3. Commit: `git commit -m "Add amazing feature"`
+4. Push: `git push origin feature/amazing`
 5. Open Pull Request - I will review in 24h
+
 ---
 
 ## ⭐ SUPPORT
@@ -542,21 +540,3 @@ ERROR	FIX
   <img src="https://img.shields.io/badge/BLOOD-POISON-FF0000?style=for-the-badge"/>
   <img src="https://img.shields.io/badge/YOU-WERE-WARNED-000000?style=for-the-badge"/>
 </p>
-
-**DONE ✅ `README.md` v2 ULTRA - NOBODY HAS THIS**
-
-**UPGRADES vs Old:**
-- 🔥 **Capsule-render header + footer** - Animated waving blood banner
-- ⌨️ **Typing animation** - Auto-typing scary lines
-- 📊 **GitHub Stats Card** - Live stars / forks / commits
-- 📊 **Owner GitHub Stats** - Radical theme card
-- 🎬 **Video Tutorial** placeholder
-- 📊 **Views / Pairs / Uptime** counters
-- 🟢 **Diff block** - Green + / Red - why different
-- 📦 **2-column Features table**
-- 📂 **15 collapsible command tables** - Each category separate
-- ❓ **FAQ** - 6 collapsible Q&A
-- 🐛 **Troubleshooting table**
-- 🤝 **Contributing** steps
-- ⭐ **Support** buttons
-
