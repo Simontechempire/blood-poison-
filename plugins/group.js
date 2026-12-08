@@ -1,8 +1,11 @@
 const config = require('../config')
+const fs = require('fs')
 
 const react = async (sock, from, m) => {
   try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
 }
+
+const clean = (id) => String(id || "").split('@')[0].replace(/[^0-9]/g, '').split(':')[0]
 
 const isGroup = async (sock, from, m) => {
   if (!from.endsWith('@g.us')) {
@@ -12,28 +15,71 @@ const isGroup = async (sock, from, m) => {
   return true
 }
 
-const isAdmin = async (sock, from, sender) => {
+// ── BEST: JID + LID ADMIN CHECK ──
+// Checks participant.id, participant.jid, participant.lid, participantAlt, resolved sender
+// Compares by CLEAN NUMBER so @lid vs @s.whatsapp.net vs :12 suffix don't break it
+const isAdmin = async (sock, from, m) => {
   try {
     const meta = await sock.groupMetadata(from)
-    const p = meta.participants.find(x => x.id === sender)
+    const candidates = [
+      m.key.participant,
+      m.key.participantAlt,
+      global.resolveSender ? global.resolveSender(m, sock) : null,
+      m.key.remoteJid
+    ].filter(Boolean).map(clean)
+    // Also check mapped JID from LID
+    if (sock._lidToJid) {
+      for (const c of [...candidates]) {
+        const mapped = sock._lidToJid.get(c + '@lid') || sock._lidToJid.get(c + '@s.whatsapp.net')
+        if (mapped) candidates.push(clean(mapped))
+      }
+    }
+    const p = meta.participants.find(x => {
+      const ids = [x.id, x.jid, x.lid].filter(Boolean).map(clean)
+      return ids.some(id => candidates.includes(id))
+    })
     return p?.admin === 'admin' || p?.admin === 'superadmin'
   } catch { return false }
+}
+
+// ── BEST: BOT ADMIN CHECK - JID + LID ──
+const getBotIds = (sock) => {
+  const ids = []
+  if (sock.user?.id) ids.push(sock.user.id)
+  if (sock.user?.lid) ids.push(sock.user.lid)
+  if (sock._ownerLid) ids.push(sock._ownerLid)
+  if (sock._sessionId) ids.push(sock._sessionId)
+  // If bot's LID is in map, add its JID too
+  if (sock._lidToJid) {
+    for (const [lid, jid] of sock._lidToJid.entries()) {
+      if (ids.includes(lid)) ids.push(jid)
+      if (ids.includes(jid)) ids.push(lid)
+    }
+  }
+  return [...new Set(ids.map(clean))].filter(Boolean)
 }
 
 const isBotAdmin = async (sock, from) => {
   try {
     const meta = await sock.groupMetadata(from)
-    const botId = sock.user.id.split(':')[0] + '@s.whatsapp.net'
-    const p = meta.participants.find(x => x.id === botId || x.id.includes(sock.user.id.split(':')[0]))
-    return p?.admin === 'admin' || p?.admin === 'superadmin'
-  } catch { return false }
+    const botNums = getBotIds(sock)
+    // Debug in console so you can SEE why it fails
+    // console.log(`[BOT ADMIN CHECK] BotNums: ${botNums} | Participants: ${meta.participants.map(p => p.id + ':' + p.admin).join(', ')}`)
+    const p = meta.participants.find(x => {
+      const ids = [x.id, x.jid, x.lid].filter(Boolean).map(clean)
+      return ids.some(id => botNums.includes(id))
+    })
+    if (!p) return { isAdmin: false, found: false, botNums }
+    return { isAdmin: p?.admin === 'admin' || p?.admin === 'superadmin', found: true, botNums, botEntry: p }
+  } catch (e) { return { isAdmin: false, found: false, error: e.message } }
 }
 
 const getTarget = (m, args) => {
-  const quoted = m.message?.extendedTextMessage?.contextInfo?.participant
-  if (quoted) return quoted
-  const mentioned = m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]
-  if (mentioned) return mentioned
+  // Returns FULL JID/LID as sent by WhatsApp - do NOT convert to @s.whatsapp.net blindly
+  // groupParticipantsUpdate works with LID too
+  const ctx = m.message?.extendedTextMessage?.contextInfo
+  if (ctx?.participant) return ctx.participant
+  if (ctx?.mentionedJid?.[0]) return ctx.mentionedJid[0]
   if (args[0]) {
     const num = args[0].replace(/[^0-9]/g, '')
     if (num) return num + '@s.whatsapp.net'
@@ -43,13 +89,40 @@ const getTarget = (m, args) => {
 
 const checkPerm = async (sock, from, m) => {
   if (!(await isGroup(sock, from, m))) return false
-  const sender = m.key.participant || m.key.remoteJid
-  if (!(await isAdmin(sock, from, sender))) {
-    await sock.sendMessage(from, { text: `❌ You must be an Admin to use this command.` }, { quoted: m })
+  const admin = await isAdmin(sock, from, m)
+  if (!admin) {
+    // Also allow Owner (Main + Bot Owner) even if not group admin
+    const isOwner = (() => {
+      try {
+        const list = [m.key.participant, m.key.participantAlt, global.resolveSender ? global.resolveSender(m, sock) : null].filter(Boolean)
+        if (typeof global.isMainOwner === 'function' && list.some(s => global.isMainOwner(s))) return true
+        if (typeof global.isSessionOwner === 'function' && list.some(s => global.isSessionOwner(s, sock._sessionId, sock))) return true
+        return false
+      } catch { return false }
+    })()
+    if (!isOwner) {
+      await sock.sendMessage(from, { text: `❌ You must be an Admin to use this command.` }, { quoted: m })
+      return false
+    }
+  }
+  const botCheck = await isBotAdmin(sock, from)
+  if (!botCheck.isAdmin) {
+    if (!botCheck.found) {
+      await sock.sendMessage(from, { text: `❌ Bot is NOT in group participants list.\nBot numbers checked: ${botCheck.botNums.join(', ')}\n\nFix: Remove bot and re-add it, then make it admin.\nThis happens when bot's LID changed.\n🩸 BLOOD POISON` }, { quoted: m })
+    } else {
+      await sock.sendMessage(from, { text: `❌ Bot must be Admin to perform this action.\n\nBot is in group but NOT admin.\n👉 Ask a group admin to make BLOOD POISON an admin.\n\nBot entry: ${botCheck.botEntry?.id} - ${botCheck.botEntry?.admin || 'member'}\n🩸 BLOOD POISON` }, { quoted: m })
+    }
     return false
   }
-  if (!(await isBotAdmin(sock, from))) {
-    await sock.sendMessage(from, { text: `❌ Bot must be Admin to perform this action.` }, { quoted: m })
+  return true
+}
+
+// Check bot admin only - for commands that don't need user admin (like .grouplink)
+const checkBotAdminOnly = async (sock, from, m) => {
+  if (!(await isGroup(sock, from, m))) return false
+  const botCheck = await isBotAdmin(sock, from)
+  if (!botCheck.isAdmin) {
+    await sock.sendMessage(from, { text: `❌ Bot must be Admin to perform this action.\nMake BLOOD POISON an admin first.` }, { quoted: m })
     return false
   }
   return true
@@ -63,10 +136,12 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .kick @user or reply to message`)
+      // Don't kick bot itself or owner
+      if (getBotIds(sock).includes(clean(target))) return reply(`❌ Cannot kick bot itself.`)
       try {
         await sock.groupParticipantsUpdate(from, [target], 'remove')
-        await reply(`✅ Kicked: @${target.split('@')[0]}`)
-      } catch (e) { await reply(`❌ Kick failed: ${e.message}`) }
+        await reply(`✅ Kicked: @${clean(target)}`, { mentions: [target] })
+      } catch (e) { await reply(`❌ Kick failed: ${e.message}\nMake sure bot is admin and target is not admin.`) }
     }
   },
   {
@@ -79,7 +154,7 @@ module.exports = [
       try {
         const res = await sock.groupParticipantsUpdate(from, [num + '@s.whatsapp.net'], 'add')
         await reply(`✅ Added: +${num}`)
-      } catch (e) { await reply(`❌ Add failed: ${e.message}`) }
+      } catch (e) { await reply(`❌ Add failed: ${e.message}\nUser may have privacy settings blocking adds. Use .invite instead.`) }
     }
   },
   {
@@ -89,7 +164,7 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .promote @user`)
-      try { await sock.groupParticipantsUpdate(from, [target], 'promote'); await reply(`✅ Promoted to Admin: @${target.split('@')[0]}`) } catch (e) { await reply(`❌ Promote failed: ${e.message}`) }
+      try { await sock.groupParticipantsUpdate(from, [target], 'promote'); await reply(`✅ Promoted to Admin: @${clean(target)}`, { mentions: [target] }) } catch (e) { await reply(`❌ Promote failed: ${e.message}`) }
     }
   },
   {
@@ -99,7 +174,7 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .demote @user`)
-      try { await sock.groupParticipantsUpdate(from, [target], 'demote'); await reply(`✅ Demoted: @${target.split('@')[0]}`) } catch (e) { await reply(`❌ Failed: ${e.message}`) }
+      try { await sock.groupParticipantsUpdate(from, [target], 'demote'); await reply(`✅ Demoted: @${clean(target)}`, { mentions: [target] }) } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
   {
@@ -107,13 +182,13 @@ module.exports = [
     run: async (sock, { from, m, text, reply }) => {
       await react(sock, from, m)
       if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin) return reply(`❌ Admins only.`)
       try {
         const meta = await sock.groupMetadata(from)
         const mentions = meta.participants.map(p => p.id)
         let msg = `📢 *TAG ALL*\n\n${text || 'Attention everyone'}\n\n`
-        mentions.forEach((id, i) => { msg += `@${id.split('@')[0]} ` })
+        mentions.forEach((id) => { msg += `@${clean(id)} ` })
         msg += `\n\n🩸 BLOOD POISON`
         await sock.sendMessage(from, { text: msg, mentions }, { quoted: m })
       } catch (e) { await reply(`❌ Tagall failed: ${e.message}`) }
@@ -125,8 +200,8 @@ module.exports = [
     run: async (sock, { from, m, text, reply }) => {
       await react(sock, from, m)
       if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin) return reply(`❌ Admins only.`)
       try {
         const meta = await sock.groupMetadata(from)
         const mentions = meta.participants.map(p => p.id)
@@ -143,7 +218,7 @@ module.exports = [
         const meta = await sock.groupMetadata(from)
         const admins = meta.participants.filter(p => p.admin).map(p => p.id)
         let msg = `👑 *TAG ADMINS*\n\n${text || 'Admins needed'}\n\n`
-        admins.forEach(id => { msg += `@${id.split('@')[0]} ` })
+        admins.forEach(id => { msg += `@${clean(id)} ` })
         await sock.sendMessage(from, { text: msg, mentions: admins }, { quoted: m })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
@@ -157,7 +232,7 @@ module.exports = [
         const meta = await sock.groupMetadata(from)
         const members = meta.participants.filter(p => !p.admin).map(p => p.id)
         let msg = `👥 *TAG MEMBERS*\n\n${text || 'Members'}\n\n`
-        members.forEach(id => { msg += `@${id.split('@')[0]} ` })
+        members.forEach(id => { msg += `@${clean(id)} ` })
         await sock.sendMessage(from, { text: msg, mentions: members }, { quoted: m })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
@@ -171,10 +246,11 @@ module.exports = [
       try {
         const meta = await sock.groupMetadata(from)
         const admins = meta.participants.filter(p => p.admin).length
-        const owner = meta.owner ? `@${meta.owner.split('@')[0]}` : 'Unknown'
+        const owner = meta.owner ? `@${clean(meta.owner)}` : 'Unknown'
         let pp = null
         try { pp = await sock.profilePictureUrl(from, 'image') } catch {}
-        const text = `👥 *GROUP INFO*\n\nName: ${meta.subject}\nID: ${meta.id}\nOwner: ${owner}\nMembers: ${meta.participants.length}\nAdmins: ${admins}\nCreated: ${new Date(meta.creation * 1000).toDateString()}\nDescription: ${meta.desc || 'No description'}\nAnnounce: ${meta.announce ? 'Closed' : 'Open'}\nRestrict: ${meta.restrict ? 'Locked' : 'Unlocked'}`
+        const botCheck = await isBotAdmin(sock, from)
+        const text = `👥 *GROUP INFO*\n\nName: ${meta.subject}\nID: ${meta.id}\nOwner: ${owner}\nMembers: ${meta.participants.length}\nAdmins: ${admins}\nBot Admin: ${botCheck.isAdmin ? '✅ Yes' : '❌ No - Make bot admin'}\nCreated: ${new Date(meta.creation * 1000).toDateString()}\nDescription: ${meta.desc || 'No description'}\nAnnounce: ${meta.announce ? 'Closed' : 'Open'}\nRestrict: ${meta.restrict ? 'Locked' : 'Unlocked'}`
         if (pp) await sock.sendMessage(from, { image: { url: pp }, caption: text }, { quoted: m })
         else await reply(text)
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
@@ -197,10 +273,12 @@ module.exports = [
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       if (!(await isGroup(sock, from, m))) return
+      // grouplink needs bot admin in WhatsApp
+      if (!(await checkBotAdminOnly(sock, from, m))) return
       try {
         const code = await sock.groupInviteCode(from)
         await reply(`🔗 *GROUP LINK*\n\nhttps://chat.whatsapp.com/${code}`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
+      } catch (e) { await reply(`❌ Failed: ${e.message}\nBot must be admin to get invite code.`) }
     }
   },
   {
@@ -263,21 +341,22 @@ module.exports = [
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .warn @user`)
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = { warnings: {} }
         if (!groups[from].warnings) groups[from].warnings = {}
-        groups[from].warnings[target] = (groups[from].warnings[target] || 0) + 1
-        const count = groups[from].warnings[target]
+        // Use clean number as key so LID/JID don't create duplicate warnings
+        const key = clean(target) + '@s.whatsapp.net'
+        groups[from].warnings[key] = (groups[from].warnings[key] || 0) + 1
+        const count = groups[from].warnings[key]
         fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
         if (count >= 3) {
           await sock.groupParticipantsUpdate(from, [target], 'remove')
-          delete groups[from].warnings[target]
+          delete groups[from].warnings[key]
           fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-          await reply(`🚨 @${target.split('@')[0]} reached 3 warnings and was kicked.`)
+          await reply(`🚨 @${clean(target)} reached 3 warnings and was kicked.`, { mentions: [target] })
         } else {
-          await reply(`⚠️ Warned @${target.split('@')[0]}\nWarnings: ${count}/3`)
+          await reply(`⚠️ Warned @${clean(target)}\nWarnings: ${count}/3`, { mentions: [target] })
         }
       } catch (e) { await reply(`❌ Warn failed: ${e.message}`) }
     }
@@ -290,12 +369,14 @@ module.exports = [
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .unwarn @user`)
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
+        const key = clean(target) + '@s.whatsapp.net'
+        if (groups[from]?.warnings?.[key]) delete groups[from].warnings[key]
+        // Also delete old LID key if exists
         if (groups[from]?.warnings?.[target]) delete groups[from].warnings[target]
         fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(`✅ Warnings cleared for @${target.split('@')[0]}`)
+        await reply(`✅ Warnings cleared for @${clean(target)}`, { mentions: [target] })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
@@ -305,14 +386,13 @@ module.exports = [
       await react(sock, from, m)
       if (!(await isGroup(sock, from, m))) return
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         const warns = groups[from]?.warnings || {}
         const entries = Object.entries(warns)
         if (entries.length === 0) return reply(`✅ No warnings in this group.`)
         let msg = `⚠️ *WARNINGS*\n\n`
-        entries.forEach(([id, count]) => { msg += `@${id.split('@')[0]}: ${count}/3\n` })
+        entries.forEach(([id, count]) => { msg += `@${clean(id)}: ${count}/3\n` })
         await reply(msg)
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
@@ -323,7 +403,6 @@ module.exports = [
       await react(sock, from, m)
       if (!(await checkPerm(sock, from, m))) return
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (groups[from]) groups[from].warnings = {}
@@ -341,7 +420,7 @@ module.exports = [
         const meta = await sock.groupMetadata(from)
         const admins = meta.participants.filter(p => p.admin)
         let msg = `👑 *ADMINS (${admins.length})*\n\n`
-        admins.forEach(p => { msg += `@${p.id.split('@')[0]} - ${p.admin}\n` })
+        admins.forEach(p => { msg += `@${clean(p.id)} - ${p.admin}\n` })
         await sock.sendMessage(from, { text: msg, mentions: admins.map(p => p.id) }, { quoted: m })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
@@ -396,116 +475,12 @@ module.exports = [
     }
   },
   {
-    name: "antilink",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const mode = (args[0] || 'on').toLowerCase()
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antilink = mode === 'on' || mode === 'enable' || mode === '1'
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(groups[from].antilink ? `✅ Antilink enabled. Links will be deleted.` : `❌ Antilink disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
-    name: "antitag",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const mode = (args[0] || 'on').toLowerCase()
-      const on = mode === 'on'
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antitag = on
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(on ? `✅ Antitag enabled.` : `❌ Antitag disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
-    name: "antispam",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const on = (args[0] || 'on').toLowerCase() === 'on'
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antispam = on
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(on ? `✅ Antispam enabled.` : `❌ Antispam disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
-    name: "antibadword",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const on = (args[0] || 'on').toLowerCase() === 'on'
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antibadword = on
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(on ? `✅ Antibadword enabled.` : `❌ Antibadword disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
-    name: "antibot",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const on = (args[0] || 'on').toLowerCase() === 'on'
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antibot = on
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(on ? `✅ Antibot enabled.` : `❌ Antibot disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
-    name: "antidelete",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await checkPerm(sock, from, m))) return
-      const on = (args[0] || 'on').toLowerCase() === 'on'
-      try {
-        const fs = require('fs')
-        let groups = {}
-        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
-        if (!groups[from]) groups[from] = {}
-        groups[from].antidelete = on
-        fs.writeFileSync('./database/groups.json', JSON.stringify(groups, null, 2))
-        await reply(on ? `✅ Antidelete enabled. Deleted messages will be recovered.` : `❌ Antidelete disabled.`)
-      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-  {
     name: "welcome",
     run: async (sock, { from, m, args, reply }) => {
       await react(sock, from, m)
       if (!(await checkPerm(sock, from, m))) return
       const on = (args[0] || 'on').toLowerCase() === 'on'
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = {}
@@ -522,7 +497,6 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       const on = (args[0] || 'on').toLowerCase() === 'on'
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = {}
@@ -539,7 +513,6 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       if (!text) return reply(`❌ Usage: .setwelcome <message>\nUse @user for mention, @group for group name.`)
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = {}
@@ -556,7 +529,6 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       if (!text) return reply(`❌ Usage: .setgoodbye <message>`)
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = {}
@@ -593,7 +565,6 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       if (!text) return reply(`❌ Usage: .setrules <rules>`)
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         if (!groups[from]) groups[from] = {}
@@ -609,7 +580,6 @@ module.exports = [
       await react(sock, from, m)
       if (!(await isGroup(sock, from, m))) return
       try {
-        const fs = require('fs')
         let groups = {}
         if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
         const rules = groups[from]?.rules
@@ -634,5 +604,23 @@ module.exports = [
         await reply(`✅ Group picture updated.`)
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
+  },
+  {
+    name: "checkadmin",
+    alias: ["amadmin", "botadmin"],
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      if (!(await isGroup(sock, from, m))) return
+      const userAdmin = await isAdmin(sock, from, m)
+      const botCheck = await isBotAdmin(sock, from)
+      const meta = await sock.groupMetadata(from)
+      await reply(`🔍 *ADMIN CHECK - JID + LID*\n\nYou: ${userAdmin ? '✅ Admin' : '❌ Not Admin'}\nBot: ${botCheck.isAdmin ? '✅ Admin' : '❌ Not Admin'}\nBot found in participants: ${botCheck.found ? '✅ Yes' : '❌ No - Re-add bot'}\nBot numbers checked: ${botCheck.botNums.join(', ')}\nBot entry: ${botCheck.botEntry?.id || 'Not found'} - ${botCheck.botEntry?.admin || 'member'}\nTotal participants: ${meta.participants.length}\n\nIf bot is admin but shows ❌, remove bot and re-add it.\n🩸 BLOOD POISON`)
+    }
   }
 ]
+
+// Export for other plugins
+module.exports.isAdmin = isAdmin
+module.exports.isBotAdmin = isBotAdmin
+module.exports.checkPerm = checkPerm
+module.exports.clean = clean
