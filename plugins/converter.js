@@ -1,8 +1,118 @@
 const fs = require('fs')
 const axios = require('axios')
+const zlib = require('zlib')
 
 const react = async (sock, from, m) => {
   try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
+}
+
+// ── PURE JS ZIP - NO adm-zip NEEDED - USES NODE zlib ONLY ──
+function crc32(buf) {
+  let table = crc32.table
+  if (!table) {
+    table = []
+    for (let n = 0; n < 256; n++) {
+      let c = n
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1
+      table[n] = c >>> 0
+    }
+    crc32.table = table
+  }
+  let crc = 0 ^ (-1)
+  for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ table[(crc ^ buf[i]) & 0xFF]
+  return (crc ^ (-1)) >>> 0
+}
+function makeZipSingleFile(fileName, fileBuffer) {
+  const nameBuf = Buffer.from(fileName, 'utf8')
+  const crc = crc32(fileBuffer)
+  const compressed = zlib.deflateRawSync(fileBuffer)
+  const localHeader = Buffer.alloc(30)
+  localHeader.writeUInt32LE(0x04034b50, 0)
+  localHeader.writeUInt16LE(20, 4)
+  localHeader.writeUInt16LE(0x0800, 6)
+  localHeader.writeUInt16LE(8, 8)
+  localHeader.writeUInt16LE(0, 10)
+  localHeader.writeUInt16LE(0, 12)
+  localHeader.writeUInt32LE(crc, 14)
+  localHeader.writeUInt32LE(compressed.length, 18)
+  localHeader.writeUInt32LE(fileBuffer.length, 22)
+  localHeader.writeUInt16LE(nameBuf.length, 26)
+  localHeader.writeUInt16LE(0, 28)
+  const local = Buffer.concat([localHeader, nameBuf, compressed])
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(0x0800, 8)
+  central.writeUInt16LE(8, 10)
+  central.writeUInt16LE(0, 12)
+  central.writeUInt16LE(0, 14)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(compressed.length, 20)
+  central.writeUInt32LE(fileBuffer.length, 24)
+  central.writeUInt16LE(nameBuf.length, 28)
+  central.writeUInt16LE(0, 30)
+  central.writeUInt16LE(0, 32)
+  central.writeUInt16LE(0, 34)
+  central.writeUInt16LE(0, 36)
+  central.writeUInt32LE(0, 38)
+  central.writeUInt32LE(0, 42)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(0, 4)
+  end.writeUInt16LE(0, 6)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(central.length + nameBuf.length, 12)
+  end.writeUInt32LE(local.length, 16)
+  end.writeUInt16LE(0, 20)
+  return Buffer.concat([local, central, nameBuf, end])
+}
+function unzipSingleFile(zipBuffer) {
+  // Find End of Central Directory
+  let eocd = -1
+  for (let i = zipBuffer.length - 22; i >= 0; i--) {
+    if (zipBuffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+  }
+  if (eocd === -1) throw new Error('Not a valid ZIP')
+  const centralOffset = zipBuffer.readUInt32LE(eocd + 16)
+  const nameLen = zipBuffer.readUInt16LE(centralOffset + 28)
+  const extraLen = zipBuffer.readUInt16LE(centralOffset + 30)
+  const commentLen = zipBuffer.readUInt16LE(centralOffset + 32)
+  const entryName = zipBuffer.toString('utf8', centralOffset + 46, centralOffset + 46 + nameLen)
+  const localOffset = zipBuffer.readUInt32LE(centralOffset + 42)
+  const compSize = zipBuffer.readUInt32LE(centralOffset + 20)
+  const method = zipBuffer.readUInt16LE(centralOffset + 10)
+  const localNameLen = zipBuffer.readUInt16LE(localOffset + 26)
+  const localExtraLen = zipBuffer.readUInt16LE(localOffset + 28)
+  const dataStart = localOffset + 30 + localNameLen + localExtraLen
+  const compData = zipBuffer.slice(dataStart, dataStart + compSize)
+  let fileData
+  if (method === 0) fileData = compData
+  else if (method === 8) fileData = zlib.inflateRawSync(compData)
+  else throw new Error('Unsupported ZIP compression method: ' + method)
+  return { name: entryName, data: fileData, commentLen, extraLen }
+}
+function listZipEntries(zipBuffer) {
+  const entries = []
+  let eocd = -1
+  for (let i = zipBuffer.length - 22; i >= 0; i--) {
+    if (zipBuffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+  }
+  if (eocd === -1) return entries
+  const count = zipBuffer.readUInt16LE(eocd + 10)
+  let offset = zipBuffer.readUInt32LE(eocd + 16)
+  for (let n = 0; n < count; n++) {
+    if (zipBuffer.readUInt32LE(offset) !== 0x02014b50) break
+    const nameLen = zipBuffer.readUInt16LE(offset + 28)
+    const extraLen = zipBuffer.readUInt16LE(offset + 30)
+    const commentLen = zipBuffer.readUInt16LE(offset + 32)
+    const size = zipBuffer.readUInt32LE(offset + 24)
+    const name = zipBuffer.toString('utf8', offset + 46, offset + 46 + nameLen)
+    entries.push({ entryName: name, size })
+    offset += 46 + nameLen + extraLen + commentLen
+  }
+  return entries
 }
 
 const downloadBuffer = async (sock, m) => {
@@ -17,22 +127,6 @@ const downloadBuffer = async (sock, m) => {
   } else if (m.message?.imageMessage || m.message?.videoMessage || m.message?.documentMessage || m.message?.audioMessage || m.message?.stickerMessage) {
     content = { message: m.message, key: m.key }
   }
-  if (!content) return null
-  const stream = await sock.downloadMediaMessage(content)
-  return Buffer.isBuffer(stream) ? stream : Buffer.from(stream)
-}
-
-// Helper: download quoted audio + quoted image separately for audio-sticker
-const downloadQuoted = async (sock, m, type) => {
-  const ctx = m.message?.extendedTextMessage?.contextInfo
-  if (!ctx) return null
-  const quoted = ctx.quotedMessage
-  if (!quoted) return null
-  let content = null
-  if (type === 'audio' && quoted.audioMessage) content = { message: { audioMessage: quoted.audioMessage }, key: m.key }
-  if (type === 'image' && quoted.imageMessage) content = { message: { imageMessage: quoted.imageMessage }, key: m.key }
-  if (type === 'video' && quoted.videoMessage) content = { message: { videoMessage: quoted.videoMessage }, key: m.key }
-  if (type === 'sticker' && quoted.stickerMessage) content = { message: { stickerMessage: quoted.stickerMessage }, key: m.key }
   if (!content) return null
   const stream = await sock.downloadMediaMessage(content)
   return Buffer.isBuffer(stream) ? stream : Buffer.from(stream)
@@ -64,7 +158,8 @@ module.exports = [
       const hasText = m.message?.extendedTextMessage?.text
       if (!hasImage && !hasText) return reply(`❌ Reply to an image with .topdf or use .topdf <text> to create PDF from text`)
       try {
-        const PDFDocument = require('pdfkit')
+        let PDFDocument
+        try { PDFDocument = require('pdfkit') } catch { return reply(`❌ PDF not available on this server.\nAsk owner to add pdfkit to package.json\n🩸 BLOOD POISON`) }
         const doc = new PDFDocument()
         const chunks = []
         doc.on('data', c => chunks.push(c))
@@ -115,12 +210,13 @@ module.exports = [
       await react(sock, from, m)
       if (!text) return reply(`❌ Usage: .todoc <text>\nExample: .todoc My document content`)
       try {
-        const docx = require('docx')
+        let docx
+        try { docx = require('docx') } catch { return reply(`❌ DOC not available on this server.\nAsk owner to add docx to package.json`) }
         const { Document, Packer, Paragraph, TextRun } = docx
         const doc = new Document({ sections: [{ children: [new Paragraph({ children: [new TextRun({ text: 'BLOOD POISON', bold: true, size: 32 })] }), new Paragraph({ children: [new TextRun(text)] }), new Paragraph({ children: [new TextRun({ text: 'Generated by BLOOD POISON - Faceless Tech', italics: true, size: 20 })] })] }] })
         const buffer = await Packer.toBuffer(doc)
         await sock.sendMessage(from, { document: buffer, fileName: `blood-poison-${Date.now()}.docx`, mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', caption: `📄 DOC created.\n🩸 BLOOD POISON` }, { quoted: m })
-      } catch (e) { await reply(`❌ DOC failed: ${e.message}\nInstall docx: npm install docx`) }
+      } catch (e) { await reply(`❌ DOC failed: ${e.message}`) }
     }
   },
 
@@ -131,13 +227,11 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.documentMessage && !quoted?.imageMessage && !quoted?.videoMessage) return reply(`❌ Reply to a file/image/video with .tozip`)
       try {
-        const AdmZip = require('adm-zip')
         const buffer = await downloadBuffer(sock, m)
+        if (!buffer) return reply(`❌ Could not download file.`)
         const fileName = quoted?.documentMessage?.fileName || quoted?.imageMessage?.caption || `file-${Date.now()}`
-        const zip = new AdmZip()
-        zip.addFile(fileName, buffer)
-        const zipBuffer = zip.toBuffer()
-        await sock.sendMessage(from, { document: zipBuffer, fileName: `blood-poison-${Date.now()}.zip`, mimetype: 'application/zip', caption: `🗜️ Zipped: ${fileName}\nOriginal size: ${(buffer.length / 1024).toFixed(2)} KB\nZipped size: ${(zipBuffer.length / 1024).toFixed(2)} KB\n🩸 BLOOD POISON` }, { quoted: m })
+        const zipBuffer = makeZipSingleFile(fileName, buffer)
+        await sock.sendMessage(from, { document: zipBuffer, fileName: `blood-poison-${Date.now()}.zip`, mimetype: 'application/zip', caption: `🗜️ Zipped: ${fileName}\nOriginal size: ${(buffer.length / 1024).toFixed(2)} KB\nZipped size: ${(zipBuffer.length / 1024).toFixed(2)} KB\n🩸 BLOOD POISON - No adm-zip needed` }, { quoted: m })
       } catch (e) { await reply(`❌ Zip failed: ${e.message}`) }
     }
   },
@@ -149,18 +243,16 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.documentMessage) return reply(`❌ Reply to a .zip file with .tounzip`)
       try {
-        const AdmZip = require('adm-zip')
         const buffer = await downloadBuffer(sock, m)
-        const zip = new AdmZip(buffer)
-        const entries = zip.getEntries()
-        if (entries.length === 0) return reply(`❌ Zip is empty.`)
+        if (!buffer) return reply(`❌ Could not download zip.`)
+        const entries = listZipEntries(buffer)
+        if (entries.length === 0) return reply(`❌ Zip is empty or invalid.`)
         let msg = `📂 *UNZIPPED - ${entries.length} files*\n\n`
-        entries.forEach((e, i) => { msg += `${i + 1}. ${e.entryName} - ${(e.header.size / 1024).toFixed(2)} KB\n` })
+        entries.forEach((e, i) => { msg += `${i + 1}. ${e.entryName} - ${(e.size / 1024).toFixed(2)} KB\n` })
         msg += `\nSending first file...\n🩸 BLOOD POISON`
         await reply(msg)
-        const first = entries[0]
-        const firstBuffer = first.getData()
-        await sock.sendMessage(from, { document: firstBuffer, fileName: first.entryName, caption: `📂 Unzipped: ${first.entryName}` }, { quoted: m })
+        const first = unzipSingleFile(buffer)
+        await sock.sendMessage(from, { document: first.data, fileName: first.name, caption: `📂 Unzipped: ${first.name}` }, { quoted: m })
       } catch (e) { await reply(`❌ Unzip failed: ${e.message}`) }
     }
   },
@@ -249,8 +341,12 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .towebp`)
       try {
-        const Jimp = require('jimp')
         const buffer = await downloadBuffer(sock, m)
+        let Jimp
+        try { Jimp = require('jimp') } catch { 
+          await sock.sendMessage(from, { sticker: buffer, pack: "BLOOD POISON", author: "Faceless Tech" }, { quoted: m })
+          return
+        }
         const image = await Jimp.read(buffer)
         const out = await image.getBufferAsync(Jimp.MIME_JPEG)
         await sock.sendMessage(from, { sticker: out, pack: "WEBP", author: "BLOOD POISON" }, { quoted: m })
@@ -265,8 +361,12 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage && !quoted?.stickerMessage) return reply(`❌ Reply to an image or sticker with .topng`)
       try {
-        const Jimp = require('jimp')
         const buffer = await downloadBuffer(sock, m)
+        let Jimp
+        try { Jimp = require('jimp') } catch {
+          await sock.sendMessage(from, { image: buffer, caption: `🖼️ Sent as PNG (original).\n🩸 BLOOD POISON` }, { quoted: m })
+          return
+        }
         const image = await Jimp.read(buffer)
         const out = await image.getBufferAsync(Jimp.MIME_PNG)
         await sock.sendMessage(from, { image: out, caption: `🖼️ Converted to PNG.\n🩸 BLOOD POISON` }, { quoted: m })
@@ -281,8 +381,12 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage && !quoted?.stickerMessage) return reply(`❌ Reply to an image or sticker with .tojpg`)
       try {
-        const Jimp = require('jimp')
         const buffer = await downloadBuffer(sock, m)
+        let Jimp
+        try { Jimp = require('jimp') } catch {
+          await sock.sendMessage(from, { image: buffer, caption: `🖼️ Sent as JPG (original).\n🩸 BLOOD POISON` }, { quoted: m })
+          return
+        }
         const image = await Jimp.read(buffer)
         const out = await image.getBufferAsync(Jimp.MIME_JPEG)
         await sock.sendMessage(from, { image: out, caption: `🖼️ Converted to JPG.\n🩸 BLOOD POISON` }, { quoted: m })
@@ -354,40 +458,32 @@ module.exports = [
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
- // ── NEW: AUDIO TO STICKER ──
+
   {
     name: "audiosticker",
     alias: ["tosticker", "stickerwithaudio", "audios", "voicesticker"],
     run: async (sock, { from, m, text, reply }) => {
       await react(sock, from, m)
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
-      const ctx = m.message?.extendedTextMessage?.contextInfo
-      // Case 1: Reply to audio -> convert audio to sticker-style voice + sticker
       if (quoted?.audioMessage) {
         try {
           const audioBuffer = await downloadBuffer(sock, m)
-          // Send sticker first (WhatsApp stickers have no sound, so we send sticker + voice together)
-          // Use a default BLOOD image as sticker visual
           const stickerUrl = "https://i.postimg.cc/7LKjtbhy/cabc87650d2345668ca4c5d5708f728c.jpg"
           const res = await axios.get(stickerUrl, { responseType: 'arraybuffer' })
           await sock.sendMessage(from, { sticker: Buffer.from(res.data), pack: text || "BLOOD POISON 🩸", author: "Faceless Tech" }, { quoted: m })
-          // Then send the audio as voice note so it plays with sticker
           await sock.sendMessage(from, { audio: audioBuffer, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m })
           await reply(`✅ Audio Sticker sent.\n\nSticker + Voice Note delivered together.\nWhatsApp stickers have no sound, so bot sends sticker + voice note as pair.\n🩸 BLOOD POISON`)
           return
         } catch (e) { return reply(`❌ Audio Sticker failed: ${e.message}`) }
       }
-      // Case 2: Reply to image + audio is in same message? Use .audiosticker with image reply + text is audio URL
       if (quoted?.imageMessage) {
         try {
           const imgBuffer = await downloadBuffer(sock, m)
           await sock.sendMessage(from, { sticker: imgBuffer, pack: text || "BLOOD POISON 🩸", author: "Faceless Tech" }, { quoted: m })
-          // If user also gave audio via second quoted? Try to get audio from context - if no audio, tell how to use
-          await reply(`✅ Sticker created from image.\n\nTo add audio: Reply to an AUDIO with .audiosticker\nOr: Send image + audio together, then reply to audio with .audiosticker\n🩸 BLOOD POISON`)
+          await reply(`✅ Sticker created from image.\n\nTo add audio: Reply to an AUDIO with .audiosticker\n🩸 BLOOD POISON`)
           return
         } catch (e) { return reply(`❌ Failed: ${e.message}`) }
       }
-      // Case 3: Direct audio message
       if (m.message?.audioMessage) {
         try {
           const audioBuffer = await downloadBuffer(sock, m)
@@ -399,7 +495,7 @@ module.exports = [
           return
         } catch (e) { return reply(`❌ Failed: ${e.message}`) }
       }
-      return reply(`❌ How to use AUDIO TO STICKER:\n\n1. Reply to an AUDIO / VOICE NOTE with:\n.audiosticker\n\n2. Reply to an IMAGE with:\n.audiosticker\n\n3. Send audio + image, reply to audio:\n.audiosticker My Pack Name\n\nBot will send Sticker + Voice Note together.\nWhatsApp stickers cannot play sound alone, so bot pairs them.\n🩸 BLOOD POISON`)
+      return reply(`❌ How to use AUDIO TO STICKER:\n\n1. Reply to an AUDIO / VOICE NOTE with:\n.audiosticker\n\n2. Reply to an IMAGE with:\n.audiosticker\n\nBot will send Sticker + Voice Note together.\n🩸 BLOOD POISON`)
     }
   },
 
