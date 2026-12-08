@@ -5,6 +5,9 @@ const react = async (sock, from, m) => {
   try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
 }
 
+// Real stopwatch storage - per chat
+const stopwatches = new Map()
+
 module.exports = [
 
   {
@@ -48,7 +51,6 @@ module.exports = [
         if (!short || !short.startsWith('http')) throw new Error('Failed')
         await reply(`🔗 *SHORTLINK*\n\nOriginal: ${text}\nShort: ${short}\n\n🩸 BLOOD POISON`)
       } catch {
-        // Fallback: tinyurl
         try {
           const res2 = await axios.get(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(text)}`, { timeout: 10000 })
           await reply(`🔗 *SHORTLINK*\n\nOriginal: ${text}\nShort: ${res2.data}\n🩸 BLOOD POISON`)
@@ -108,10 +110,28 @@ module.exports = [
 
   {
     name: "stopwatch",
-    run: async (sock, { from, m, reply }) => {
+    alias: ["sw"],
+    run: async (sock, { from, m, text, reply }) => {
       await react(sock, from, m)
-      const start = Date.now()
-      await reply(`⏱️ Stopwatch started.\nSend .stopwatch again? No - use .timer for countdown.\nStarted at: ${new Date(start).toLocaleTimeString()}\n\nTo check elapsed, this command measures bot response time: ${Date.now() - start}ms`)
+      const arg = (text || "").trim().toLowerCase()
+      const key = from
+      if (arg === "stop" || arg === "end") {
+        const start = stopwatches.get(key)
+        if (!start) return reply(`❌ No stopwatch running.\nUse: .stopwatch start`)
+        const elapsed = Date.now() - start
+        stopwatches.delete(key)
+        const secs = (elapsed / 1000).toFixed(2)
+        return reply(`⏱️ *STOPWATCH STOPPED*\n\nElapsed: ${secs}s (${elapsed}ms)\n🩸 BLOOD POISON`)
+      }
+      if (arg === "check" || arg === "time") {
+        const start = stopwatches.get(key)
+        if (!start) return reply(`❌ No stopwatch running.\nUse: .stopwatch start`)
+        const elapsed = Date.now() - start
+        return reply(`⏱️ *STOPWATCH RUNNING*\n\nElapsed: ${(elapsed/1000).toFixed(2)}s\nSend .stopwatch stop to stop.\n🩸 BLOOD POISON`)
+      }
+      // start
+      stopwatches.set(key, Date.now())
+      await reply(`⏱️ *STOPWATCH STARTED*\n\nStarted at: ${new Date().toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos' })}\nSend .stopwatch stop to stop.\nSend .stopwatch check to see elapsed.\n🩸 BLOOD POISON`)
     }
   },
 
@@ -119,10 +139,10 @@ module.exports = [
     name: "date",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      const now = new Date()
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' }))
       const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
       const months = ['January','February','March','April','May','June','July','August','September','October','November','December']
-      await reply(`📅 *DATE*\n\nDay: ${days[now.getDay()]}\nDate: ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}\nFull: ${now.toDateString()}\nISO: ${now.toISOString().split('T')[0]}\n🩸 BLOOD POISON`)
+      await reply(`📅 *DATE*\n\nDay: ${days[now.getDay()]}\nDate: ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}\nFull: ${now.toDateString()}\nISO: ${now.toISOString().split('T')[0]}\nTimezone: Africa/Lagos\n🩸 BLOOD POISON`)
     }
   },
 
@@ -141,7 +161,7 @@ module.exports = [
     name: "calendar",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      const now = new Date()
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' }))
       const year = now.getFullYear()
       const month = now.getMonth()
       const months = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -238,6 +258,7 @@ module.exports = [
 
   {
     name: "coin",
+    alias: ["coinflip"],
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       const result = Math.random() > 0.5 ? "Heads" : "Tails"
@@ -322,6 +343,109 @@ module.exports = [
         if (d.status === 'fail') return reply(`❌ IP lookup failed: ${d.message}`)
         await reply(`🌐 *IP INFO - ${ip}*\n\nCountry: ${d.country} (${d.countryCode})\nRegion: ${d.regionName}\nCity: ${d.city}\nZIP: ${d.zip}\nTimezone: ${d.timezone}\nISP: ${d.isp}\nOrg: ${d.org}\nLat/Lon: ${d.lat}, ${d.lon}\n\n🩸 BLOOD POISON`)
       } catch (e) { await reply(`❌ IP lookup failed: ${e.message}`) }
+    }
+  },
+
+  // ── NEW: ADDED MISSING CMDS - REAL, NO PLACEHOLDER ──
+
+  {
+    name: "encode",
+    alias: ["base64", "tobase64"],
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .encode <text>\nExample: .encode Hello world`)
+      const encoded = Buffer.from(text, 'utf8').toString('base64')
+      await reply(`🔐 *BASE64 ENCODE*\n\nOriginal: ${text}\nEncoded: ${encoded}\n\nDecode with: .decode ${encoded}\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "decode",
+    alias: ["frombase64"],
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .decode <base64>\nExample: .decode SGVsbG8=`)
+      try {
+        const decoded = Buffer.from(text.trim(), 'base64').toString('utf8')
+        if (!decoded) throw new Error('Empty')
+        await reply(`🔓 *BASE64 DECODE*\n\nEncoded: ${text}\nDecoded: ${decoded}\n🩸 BLOOD POISON`)
+      } catch { await reply(`❌ Invalid Base64.\nExample: .decode SGVsbG8=`) }
+    }
+  },
+
+  {
+    name: "reverse",
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .reverse <text>\nExample: .reverse Hello`)
+      await reply(`🔄 *REVERSE*\n\nOriginal: ${text}\nReversed: ${text.split('').reverse().join('')}\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "uppercase",
+    alias: ["upper"],
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .uppercase <text>`)
+      await reply(`🔠 *UPPERCASE*\n\n${text.toUpperCase()}\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "lowercase",
+    alias: ["lower"],
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .lowercase <text>`)
+      await reply(`🔡 *LOWERCASE*\n\n${text.toLowerCase()}\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "age",
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .age <birth year>\nExample: .age 2005\nExample: .age 15/06/2005`)
+      const match = text.match(/(\d{4})/)
+      if (!match) return reply(`❌ Invalid year.\nExample: .age 2005`)
+      const birthYear = parseInt(match[1])
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' }))
+      const age = now.getFullYear() - birthYear
+      if (age < 0 || age > 120) return reply(`❌ Invalid birth year: ${birthYear}`)
+      await reply(`🎂 *AGE CALCULATOR*\n\nBirth Year: ${birthYear}\nCurrent Year: ${now.getFullYear()}\nAge: ${age} years old\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "bmi",
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .bmi <weight kg> <height cm>\nExample: .bmi 70 175`)
+      const parts = text.trim().split(/[\s,]+/)
+      if (parts.length < 2) return reply(`❌ Usage: .bmi 70 175`)
+      const weight = parseFloat(parts[0])
+      const heightCm = parseFloat(parts[1])
+      if (!weight || !heightCm) return reply(`❌ Invalid numbers.\nExample: .bmi 70 175`)
+      const heightM = heightCm / 100
+      const bmi = weight / (heightM * heightM)
+      let cat = ""
+      if (bmi < 18.5) cat = "Underweight"
+      else if (bmi < 25) cat = "Normal"
+      else if (bmi < 30) cat = "Overweight"
+      else cat = "Obese"
+      await reply(`⚖️ *BMI CALCULATOR*\n\nWeight: ${weight} kg\nHeight: ${heightCm} cm\nBMI: ${bmi.toFixed(2)}\nCategory: ${cat}\n\nHealthy range: 18.5 - 24.9\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
+    name: "emojify",
+    run: async (sock, { from, m, text, reply }) => {
+      await react(sock, from, m)
+      if (!text) return reply(`❌ Usage: .emojify <text>\nExample: .emojify hello`)
+      const map = { a: '🅰️', b: '🅱️', c: '©️', d: '🇩', e: '📧', f: '🇫', g: '🇬', h: '♓', i: 'ℹ️', j: '🇯', k: '🇰', l: '🇱', m: 'Ⓜ️', n: '🇳', o: '🅾️', p: '🅿️', q: '🇶', r: '🇷', s: '💲', t: '✝️', u: '⛎', v: '✅', w: '〰️', x: '❌', y: '🇾', z: '💤', ' ': '   ' }
+      const out = text.toLowerCase().split('').map(ch => map[ch] || ch).join(' ')
+      await reply(`😀 *EMOJIFY*\n\nOriginal: ${text}\nEmojified:\n${out}\n🩸 BLOOD POISON`)
     }
   },
 
