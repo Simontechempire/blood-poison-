@@ -1,14 +1,13 @@
 // ═══════════════════════════════════════════════════
-// 🩸 BLOOD POISON BOT - CONFIG
+// 🩸 BLOOD POISON BOT - CONFIG - MINKIRA STYLE - PUBLIC
 // POWERED BY FACELESS TECH
-// Main Owner: Faceless - 2348071569915
-// Rule: Linker = Owner of HIS session. Main Owner = Owner of ALL.
+// Main Owner: Faceless - 2348071569915 - controls ALL sessions
+// PUBLIC: Anyone can link, anyone can use public commands
+// NO fixed pair / bot number - sessionId = number that pairs
 // ═══════════════════════════════════════════════════
 
 require('dotenv').config()
 
-// ── MAIN OWNER - NEVER CHANGE, HARDCODED FALLBACK ──
-// Even if .env / Render env is empty, bot still knows its Main Owner
 const MAIN_OWNER = '2348071569915'
 const MAIN_OWNER_NAME = 'Faceless Tech'
 
@@ -27,21 +26,19 @@ module.exports = {
   watermark: "🩸 BLOOD POISON",
   copyright: "© 2026 Faceless Tech - All Rights Reserved",
 
-  // ── OWNER - MULTI-SESSION ───────────────────────
-  // mainOwner = Super Owner, controls ALL sessions
-  // ownerNumber / ownerNumbers = fallback for old code
-  // sessionOwner = linker, set per-session in index.js (sock.sessionOwner)
+  // ── OWNER - MINKIRA STYLE ───────────────────────
+  // mainOwner = You, controls ALL sessions, can .ban anyone
+  // owner / botOwner = Whoever paired THAT session, controls ONLY his session
+  // NO other hardcoded numbers - public bot
   mainOwner: MAIN_OWNER,
   mainOwnerNumber: MAIN_OWNER,
   mainOwnerName: MAIN_OWNER_NAME,
   mainOwnerJid: MAIN_OWNER + '@s.whatsapp.net',
+  owner: MAIN_OWNER, // MINKIRA fallback: config.owner
   ownerName: MAIN_OWNER_NAME,
   ownerNameShort: "Faceless",
   ownerNumber: process.env.OWNER_NUMBER || MAIN_OWNER,
-  ownerNumbers: [
-    MAIN_OWNER,
-    process.env.OWNER_NUMBER || MAIN_OWNER,
-  ],
+  ownerNumbers: [MAIN_OWNER, process.env.OWNER_NUMBER || MAIN_OWNER],
   ownerJid: (process.env.OWNER_NUMBER || MAIN_OWNER) + "@s.whatsapp.net",
   ownerCountry: "Nigeria",
   ownerCity: "Lagos",
@@ -53,6 +50,15 @@ module.exports = {
   ownerGroup: "https://chat.whatsapp.com/bloodpoison",
   supportNumber: MAIN_OWNER,
   supportGroup: "https://chat.whatsapp.com/bloodpoison",
+
+  // ── MINKIRA: MODE + SESSION DIR + BANNED ──────
+  // mode = default for NEW sessions. Each session can change its own with .public / .private / .self
+  // public = everyone can use in DM + group (PUBLIC BOT)
+  // private/self = only Bot Owner + Sudo + Main Owner
+  mode: process.env.MODE || "public",
+  sessionDir: "./sessions", // MINKIRA uses this, BLOOD index.js now uses this too
+  sessionFolder: "./sessions",
+  bannedNumbers: [], // Main Owner can .ban from all sessions
 
   // ── PREFIX & COMMAND ────────────────────────────
   prefix: process.env.PREFIX || ".",
@@ -70,10 +76,9 @@ module.exports = {
   autoStatusView: true,
   autoStatusLike: false,
 
-  // ── BOT SETTINGS ────────────────────────────────
+  // ── BOT SETTINGS - PUBLIC: NO FIXED BOT NUMBER ──
   botNumber: process.env.BOT_NUMBER || "",
   sessionName: "blood-poison",
-  sessionFolder: "./sessions",
   sessionId: process.env.SESSION_ID || "",
   pairingNumber: process.env.PAIRING_NUMBER || "",
   usePairingCode: true,
@@ -99,7 +104,6 @@ module.exports = {
   apiEnabled: true,
   apiKey: process.env.API_KEY || "BLOOD-POISON-12345",
 
-  // ── MENU PFPs - 4 RANDOM IMAGES ────────────────
   menuPics: [
     "https://i.postimg.cc/7LKjtbhy/cabc87650d2345668ca4c5d5708f728c.jpg",
     "https://i.postimg.cc/h4zNMDq6/9be83a9cc8e65d334e3c9bf77199bed7.jpg",
@@ -113,7 +117,6 @@ module.exports = {
   stickerPack: "BLOOD POISON",
   stickerAuthor: "Faceless Tech 🩸",
 
-  // ── MENU DESIGN ─────────────────────────────────
   menuHeader: "╭━━━〔 🩸 BLOOD POISON 〕━━━┈⊷",
   menuFooter: "╰━━━┈⊷\n🩸 BLOOD NEVER FORGETS\nPOWERED BY FACELESS TECH",
   menuStyle: "box",
@@ -126,7 +129,6 @@ module.exports = {
   menuShowStatus: true,
   menuShowUsers: true,
 
-  // ── GROUP DEFAULTS ──────────────────────────────
   group: {
     antilink: true,
     antilinkAction: "kick",
@@ -151,7 +153,6 @@ module.exports = {
     autoClose: false,
   },
 
-  // ── PROTECTION ──────────────────────────────────
   protection: {
     enabled: true,
     antilink: true,
@@ -174,7 +175,6 @@ module.exports = {
     badwords: ["fuck", "bitch", "shit", "dick", "pussy"],
   },
 
-  // ── WELCOME / GOODBYE ───────────────────────────
   welcome: {
     enabled: true,
     message: "👋 Welcome @user to @group!\n🩸 BLOOD POISON welcomes you.\nType .menu to see commands",
@@ -188,7 +188,6 @@ module.exports = {
     mention: true,
   },
 
-  // ── DATABASE ────────────────────────────────────
   database: {
     usersFile: "./database/users.json",
     groupsFile: "./database/groups.json",
@@ -199,7 +198,6 @@ module.exports = {
     backupInterval: 86400000,
   },
 
-  // ── LIMITS ──────────────────────────────────────
   limits: {
     maxFileSize: 100 * 1024 * 1024,
     maxStickerSize: 1024 * 1024,
@@ -213,7 +211,6 @@ module.exports = {
     maxTagAll: 200,
   },
 
-  // ── AI ──────────────────────────────────────────
   ai: {
     enabled: true,
     defaultModel: "gpt-4",
@@ -225,7 +222,6 @@ module.exports = {
     systemPrompt: "You are BLOOD POISON, a powerful WhatsApp bot created by Faceless Tech. Be helpful, funny, and blood-themed.",
   },
 
-  // ── DOWNLOADER ──────────────────────────────────
   downloader: {
     youtube: true,
     tiktok: true,
@@ -239,7 +235,6 @@ module.exports = {
     quality: "high",
   },
 
-  // ── EMOJIS ──────────────────────────────────────
   emojis: {
     blood: "🩸",
     fire: "🔥",
@@ -258,7 +253,6 @@ module.exports = {
     settings: "⚙️",
   },
 
-  // ── MESSAGES ────────────────────────────────────
   messages: {
     success: "✅ Done! 🩸",
     error: "❌ Error! Try again.",
@@ -283,7 +277,6 @@ module.exports = {
     cooldown: "⏳ Wait a bit, too fast!",
   },
 
-  // ── TIMEZONE / LOCALE ───────────────────────────
   timezone: "Africa/Lagos",
   locale: "en-NG",
   country: "Nigeria",
@@ -291,7 +284,6 @@ module.exports = {
   dateFormat: "DD/MM/YYYY",
   timeFormat: "HH:mm:ss",
 
-  // ── LOGGING ─────────────────────────────────────
   logging: {
     enabled: true,
     level: "info",
@@ -303,7 +295,6 @@ module.exports = {
     colors: true,
   },
 
-  // ── THEME ───────────────────────────────────────
   theme: {
     primary: "#ff0000",
     secondary: "#0a0000",
@@ -317,7 +308,6 @@ module.exports = {
     warning: "#ffff00",
   },
 
-  // ── LINKS ───────────────────────────────────────
   links: {
     repo: "https://github.com/facelesstech/BLOOD-POISON-BOT",
     channel: "https://whatsapp.com/channel/bloodpoison",
@@ -329,7 +319,6 @@ module.exports = {
     instagram: "https://instagram.com/facelesstech",
   },
 
-  // ── FEATURE FLAGS ───────────────────────────────
   features: {
     menu: true,
     ai: true,
@@ -349,7 +338,6 @@ module.exports = {
     autoStatus: false,
   },
 
-  // ── STICKER / MEDIA ─────────────────────────────
   sticker: {
     pack: "BLOOD POISON 🩸",
     author: "Faceless Tech",
@@ -357,7 +345,6 @@ module.exports = {
     size: 512,
   },
 
-  // ── MISC ────────────────────────────────────────
   autoRestart: true,
   restartTime: 86400000,
   maxMemory: "512MB",
@@ -366,4 +353,4 @@ module.exports = {
   beta: false,
   maintenance: false,
   maintenanceMessage: "🩸 BLOOD POISON is under maintenance. Back soon!",
-    }
+}
