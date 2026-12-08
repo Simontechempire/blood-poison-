@@ -361,6 +361,19 @@ function getMenu() {
 ┃ ❯ .bite
 ┃ ❯ .highfive
 ╰━━━┈⊷
+╭━━━〔 16 AUTO 〕━━━┈⊷
+┃ ❯ .auto
+┃ ❯ .autoinfo
+┃ ❯ .autoread
+┃ ❯ .autotyping
+┃ ❯ .autoreact
+┃ ❯ .autoreply
+┃ ❯ .autostatus
+┃ ❯ .autostatuslike
+┃ ❯ .autosticker
+┃ ❯ .autobio
+┃ ❯ .autolevel
+╰━━━┈⊷
 
 ╭━━━〔 🩸 END 〕━━━┈⊷
 ┃ 🩸 BLOOD NEVER FORGETS
