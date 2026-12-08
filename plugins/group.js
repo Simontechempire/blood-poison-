@@ -56,8 +56,6 @@ const checkPerm = async (sock, from, m) => {
 }
 
 module.exports = [
-
-  // ── 03 GROUP ADMIN ──
   {
     name: "kick",
     run: async (sock, { from, m, args, reply }) => {
@@ -80,7 +78,7 @@ module.exports = [
       if (!num) return reply(`❌ Usage: .add 2348012345678`)
       try {
         const res = await sock.groupParticipantsUpdate(from, [num + '@s.whatsapp.net'], 'add')
-        await reply(`✅ Added: +${num}\nResult: ${JSON.stringify(res)}`)
+        await reply(`✅ Added: +${num}`)
       } catch (e) { await reply(`❌ Add failed: ${e.message}`) }
     }
   },
@@ -101,7 +99,7 @@ module.exports = [
       if (!(await checkPerm(sock, from, m))) return
       const target = getTarget(m, args)
       if (!target) return reply(`❌ Usage: .demote @user`)
-      try { await sock.groupParticipantsUpdate(from, [target], 'demote'); await reply(`✅ Demoted: @${target.split('@')[0]}`) } catch (e) { await reply(`❌ Demote failed: ${e.message}`) }
+      try { await sock.groupParticipantsUpdate(from, [target], 'demote'); await reply(`✅ Demoted: @${target.split('@')[0]}`) } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
   {
@@ -348,8 +346,6 @@ module.exports = [
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
-
-  // ── 04 GROUP SETTINGS ──
   {
     name: "open",
     run: async (sock, { from, m, reply }) => {
@@ -608,6 +604,21 @@ module.exports = [
     }
   },
   {
+    name: "rules",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      if (!(await isGroup(sock, from, m))) return
+      try {
+        const fs = require('fs')
+        let groups = {}
+        if (fs.existsSync('./database/groups.json')) groups = JSON.parse(fs.readFileSync('./database/groups.json'))
+        const rules = groups[from]?.rules
+        if (!rules) return reply(`📜 No rules set. Admins: .setrules <rules>`)
+        await reply(`📜 *GROUP RULES*\n\n${rules}`)
+      } catch (e) { await reply(`❌ Failed: ${e.message}`) }
+    }
+  },
+  {
     name: "setgrouppp",
     alias: ["setgrouppic"],
     run: async (sock, { from, m, reply }) => {
@@ -618,11 +629,10 @@ module.exports = [
       if (!imgMsg) return reply(`❌ Reply to an image with .setgrouppp`)
       try {
         const stream = await sock.downloadMediaMessage({ message: { imageMessage: imgMsg }, key: m.key })
-        const buffer = Buffer.isBuffer(stream) ? stream : Buffer.from(await stream.arrayBuffer?.() || [])
+        const buffer = Buffer.isBuffer(stream) ? stream : Buffer.from(stream)
         await sock.updateProfilePicture(from, buffer)
         await reply(`✅ Group picture updated.`)
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
-  },
-          
-    
+  }
+]
