@@ -21,6 +21,9 @@ const readline = require('readline')
 const express = require('express')
 const axios = require('axios')
 const config = require('./config')
+const { checkAntilink } = require('./plugins/antilink.js')
+const blocked = await checkAntilink(sock, m)
+if (blocked) continue
 const { loadPlugins, handle } = require('./lib/handler')
 const { runtime, getRandom } = require('./lib/functions')
 
