@@ -5,6 +5,7 @@
 // Main Owner = 2348071569915 - controls ALL sessions
 // Bot Owner = Whoever paired THAT session - controls ONLY his session
 // NO fixed pair number - sessionId = number that pairs
+// FIXED: sock.authState bug + pair bug + reconnect bug
 // ═══════════════════════════════════════════════════
 
 const {
@@ -141,27 +142,23 @@ app.get('/api/sessions', (req, res) => {
   res.json({ success: true, count: list.length, sessions: list })
 })
 
-// ── PAIRING - PUBLIC: ANY NUMBER CAN LINK ──
+// ── PAIRING - PUBLIC: ANY NUMBER CAN LINK - FIXED ──
 app.post('/api/pair', async (req, res) => {
   try {
     const number = (req.body.number || '').replace(/[^0-9]/g, '')
     if (!number) return res.json({ success: false, message: "Enter number" })
     let sock = activeBots[number]?.sock
-    if (sock && !sock.authState?.creds?.registered) {
-      try { sock.ev.removeAllListeners() } catch {}
-      delete activeBots[number]
-      sock = null
-    }
-    if (sock && sock.authState?.creds?.registered) return res.json({ success: true, message: "Already registered", sessionId: number })
+    // FIX: Do NOT delete a registered bot. Only reuse it.
+    if (sock?.authState?.creds?.registered) return res.json({ success: true, message: "Already registered", sessionId: number })
     if (!sock) sock = await startBot(number)
-    await new Promise(r => setTimeout(r, 2000))
+    await new Promise(r => setTimeout(r, 2500))
     if (!sock.authState.creds.registered) {
       const code = await sock.requestPairingCode(number)
       console.log(`🔐 Pairing code for ${number}: ${code}`)
       return res.json({ success: true, code, number, sessionId: number })
     }
     return res.json({ success: true, message: "Already registered", sessionId: number })
-  } catch (e) { return res.json({ success: false, message: e.message }) }
+  } catch (e) { console.log("Pair error:", e.message); return res.json({ success: false, message: e.message }) }
 })
 
 app.get('/pair', async (req, res) => {
@@ -169,8 +166,10 @@ app.get('/pair', async (req, res) => {
     const number = (req.query.number || '').replace(/[^0-9]/g, '')
     if (!number) return res.json({ success: false, message: "Enter number" })
     if (!activeBots[number]) await startBot(number)
-    await new Promise(r => setTimeout(r, 2000))
-    const code = await activeBots[number].sock.requestPairingCode(number)
+    await new Promise(r => setTimeout(r, 2500))
+    const sock = activeBots[number].sock
+    if (sock.authState.creds.registered) return res.json({ success: true, message: "Already registered", sessionId: number })
+    const code = await sock.requestPairingCode(number)
     return res.json({ success: true, code, number, sessionId: number })
   } catch (e) { return res.json({ success: false, message: e.message }) }
 })
@@ -250,6 +249,9 @@ async function startBot(sessionNumber) {
     getMessage: async () => undefined
   })
 
+  // 🔥 FIX 1: Baileys does NOT create sock.authState. We create it.
+  sock.authState = { creds: state.creds, keys: state.keys }
+
   sock._sessionOwner = sessionOwner
   sock._sessionSudo = sessionSudo
   sock._ownerFile = ownerFile
@@ -270,9 +272,14 @@ async function startBot(sessionNumber) {
   if (sock._keepAlive) clearInterval(sock._keepAlive)
   sock._keepAlive = setInterval(async () => { try { await sock.sendPresenceUpdate('available') } catch {} }, 25000)
 
-  sock.ev.on('creds.update', saveCreds)
+  // 🔥 FIX 2: Keep authState in sync + save creds
+  sock.ev.on('creds.update', () => {
+    sock.authState.creds = state.creds
+    saveCreds()
+  })
 
-  if (!sock.authState.creds.registered) {
+  // 🔥 FIX 3: Use state.creds, NOT sock.authState that did not exist before
+  if (!state.creds.registered) {
     console.log(`\n🔐 SESSION ${cleanNumSession} NOT PAIRED YET - Pair via website`)
     if (process.env.PAIRING_NUMBER && process.env.PAIRING_NUMBER.replace(/[^0-9]/g, '') === cleanNumSession) {
       try {
@@ -288,6 +295,7 @@ async function startBot(sessionNumber) {
     if (qr) console.log(`QR [${cleanNumSession}]:`, qr)
     if (connection === 'close') {
       const reason = lastDisconnect?.error?.output?.statusCode
+      // FIX: 401 / loggedOut = need re-pair, do NOT auto-restart loop. Others = reconnect.
       const shouldReconnect = reason !== DisconnectReason.loggedOut && reason !== 401
       console.log(`\n❌ Session ${cleanNumSession} closed, reason: ${reason}`)
       if (activeBots[cleanNumSession]) activeBots[cleanNumSession].online = false
@@ -449,7 +457,7 @@ async function startBot(sessionNumber) {
               } catch {}
               continue
             }
-            }
+          }
         }
 
         await handle(sock, m, plugins)
@@ -488,8 +496,6 @@ async function startAllSessions() {
   try {
     if (fs.existsSync(sessionsDir)) numbers = fs.readdirSync(sessionsDir).filter(n => /^\d+$/.test(n) && fs.statSync(path.join(sessionsDir, n)).isDirectory())
   } catch {}
-  // If no sessions yet, don't auto-start any - wait for user to pair via website
-  // If PAIRING_NUMBER env set, start that one (for your first deploy only)
   if (process.env.PAIRING_NUMBER) {
     const envNum = process.env.PAIRING_NUMBER.replace(/[^0-9]/g, '')
     if (envNum && !numbers.includes(envNum)) numbers.push(envNum)
