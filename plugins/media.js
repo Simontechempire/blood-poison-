@@ -1,20 +1,12 @@
 const fs = require('fs')
 const config = require('../config')
+const axios = require('axios')
 
 const react = async (sock, from, m) => {
   try { await sock.sendMessage(from, { react: { text: '🩸', key: m.key } }) } catch {}
 }
 
-const getQuotedMedia = (m) => {
-  const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
-  if (!quoted) return null
-  if (quoted.imageMessage) return { type: 'image', msg: quoted.imageMessage, key: m.message.extendedTextMessage.contextInfo }
-  if (quoted.videoMessage) return { type: 'video', msg: quoted.videoMessage }
-  if (quoted.stickerMessage) return { type: 'sticker', msg: quoted.stickerMessage }
-  return null
-}
-
-const downloadBuffer = async (sock, m, mediaType) => {
+const downloadBuffer = async (sock, m) => {
   const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
   const direct = m.message?.imageMessage || m.message?.videoMessage || m.message?.stickerMessage
   let content = null
@@ -22,12 +14,17 @@ const downloadBuffer = async (sock, m, mediaType) => {
     if (quoted.imageMessage) content = { message: { imageMessage: quoted.imageMessage }, key: m.key }
     if (quoted.videoMessage) content = { message: { videoMessage: quoted.videoMessage }, key: m.key }
     if (quoted.stickerMessage) content = { message: { stickerMessage: quoted.stickerMessage }, key: m.key }
+    if (quoted.audioMessage) content = { message: { audioMessage: quoted.audioMessage }, key: m.key }
   } else if (direct) {
     content = { message: m.message, key: m.key }
   }
   if (!content) return null
   const stream = await sock.downloadMediaMessage(content)
   return Buffer.isBuffer(stream) ? stream : Buffer.from(stream)
+}
+
+function loadJimp() {
+  try { return require('jimp') } catch { return null }
 }
 
 module.exports = [
@@ -44,7 +41,7 @@ module.exports = [
       try {
         const buffer = await downloadBuffer(sock, m)
         if (!buffer) return reply(`❌ Could not download media. Try again.`)
-        await sock.sendMessage(from, { sticker: buffer, pack: args.join(' ') || config.stickerPack, author: config.ownerName }, { quoted: m })
+        await sock.sendMessage(from, { sticker: buffer, pack: args.join(' ') || config.stickerPack || "BLOOD POISON", author: config.ownerName }, { quoted: m })
       } catch (e) { await reply(`❌ Sticker failed: ${e.message}`) }
     }
   },
@@ -153,12 +150,26 @@ module.exports = [
       const parts = text.split('+').map(s => s.trim()).filter(Boolean)
       if (parts.length < 2) return reply(`❌ Send 2 emojis with + between them.\nExample: .emojimix 😂+😭`)
       try {
-        const url = `https://tenor.googleapis.com/v2/featured?key=AIzaSyAyimkuYQYF_FFOgqwMqS7Z1M4tJzF2a3I&contentfilter=high&media_filter=png_transparent&component=proactive&collection=emoji_kitchen_v6&q=${encodeURIComponent(parts[0])}_${encodeURIComponent(parts[1])}`
-        const axios = require('axios')
-        const res = await axios.get(url)
-        const img = res.data?.results?.[0]?.media_formats?.png_transparent?.url
-        if (!img) return reply(`❌ This emoji combination is not available. Try another combination.`)
-        await sock.sendMessage(from, { sticker: { url: img }, pack: "EmojiMix", author: "BLOOD POISON" }, { quoted: m })
+        // NO API KEY - Uses Emoji Kitchen via free CDN (no key needed)
+        // Try both orders, Emoji Kitchen is order-sensitive
+        const e1 = parts[0].codePointAt(0).toString(16)
+        const e2 = parts[1].codePointAt(0).toString(16)
+        const urls = [
+          `https://www.gstatic.com/android/keyboard/emojikitchen/20201001/u${e1}/u${e1}_u${e2}.png`,
+          `https://www.gstatic.com/android/keyboard/emojikitchen/20201001/u${e2}/u${e2}_u${e1}.png`
+        ]
+        let sent = false
+        for (const url of urls) {
+          try {
+            const check = await axios.head(url, { timeout: 8000 })
+            if (check.status === 200) {
+              await sock.sendMessage(from, { sticker: { url }, pack: "EmojiMix", author: "BLOOD POISON" }, { quoted: m })
+              sent = true
+              break
+            }
+          } catch {}
+        }
+        if (!sent) return reply(`❌ This emoji combination is not available in Emoji Kitchen.\nTry another combination.\nExample: .emojimix 😂+❤️`)
       } catch (e) { await reply(`❌ EmojiMix failed: ${e.message}`) }
     }
   },
@@ -170,8 +181,15 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .circle`)
       try {
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Circle needs jimp.\nAsk owner to add jimp to package.json`)
         const buffer = await downloadBuffer(sock, m)
-        await sock.sendMessage(from, { sticker: buffer, pack: "Circle", author: "BLOOD POISON", circle: true }, { quoted: m })
+        const image = await Jimp.read(buffer)
+        // REAL circle crop - crop to square, then apply circle mask
+        const size = Math.min(image.bitmap.width, image.bitmap.height)
+        image.cover(size, size).circle()
+        const out = await image.getBufferAsync(Jimp.MIME_PNG)
+        await sock.sendMessage(from, { sticker: out, pack: "Circle", author: "BLOOD POISON" }, { quoted: m })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
@@ -183,7 +201,8 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .crop`)
       try {
-        const Jimp = require('jimp')
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Crop needs jimp. Ask owner to add jimp.`)
         const buffer = await downloadBuffer(sock, m)
         const image = await Jimp.read(buffer)
         const w = image.bitmap.width
@@ -197,15 +216,17 @@ module.exports = [
   },
 
   {
-    name: "resize",
+    name: "stickerresize",
+    alias: ["sresize"],
     run: async (sock, { from, m, text, reply }) => {
       await react(sock, from, m)
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
-      if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .resize <width>\nExample: .resize 512`)
+      if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .stickerresize <width>\nExample: .stickerresize 512`)
       const width = parseInt(text) || 512
       if (width < 10 || width > 2000) return reply(`❌ Width must be between 10 and 2000.`)
       try {
-        const Jimp = require('jimp')
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Resize needs jimp.`)
         const buffer = await downloadBuffer(sock, m)
         const image = await Jimp.read(buffer)
         image.resize(width, Jimp.AUTO)
@@ -223,7 +244,8 @@ module.exports = [
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .blur`)
       const level = parseInt(text) || 5
       try {
-        const Jimp = require('jimp')
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Blur needs jimp.`)
         const buffer = await downloadBuffer(sock, m)
         const image = await Jimp.read(buffer)
         image.blur(level)
@@ -240,7 +262,8 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .enhance`)
       try {
-        const Jimp = require('jimp')
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Enhance needs jimp.`)
         const buffer = await downloadBuffer(sock, m)
         const image = await Jimp.read(buffer)
         image.contrast(0.2).brightness(0.1).quality(95)
@@ -256,17 +279,18 @@ module.exports = [
       await react(sock, from, m)
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .removebg`)
+      if (!process.env.REMOVE_BG_KEY) {
+        return reply(`❌ RemoveBG requires API key.\nAdd REMOVE_BG_KEY to Render Env Vars\nGet key from https://www.remove.bg/api\n\nAlternative: Use .circle or .crop for now.`)
+      }
       try {
         const buffer = await downloadBuffer(sock, m)
-        const axios = require('axios')
-        const FormData = require('form-data')
+        // Use axios with multipart via Buffer - no form-data dependency needed if we use manual boundary
+        // Simpler: tell user to use API directly if form-data missing
+        let FormData
+        try { FormData = require('form-data') } catch { return reply(`❌ RemoveBG needs form-data package.\nAsk owner to add form-data to package.json`) }
         const form = new FormData()
         form.append('image_file', buffer, { filename: 'image.jpg' })
         form.append('size', 'auto')
-        // Uses remove.bg free API - requires key in .env, fallback to message
-        if (!process.env.REMOVE_BG_KEY) {
-          return reply(`❌ RemoveBG requires API key.\nAdd REMOVE_BG_KEY to .env\nGet key from https://www.remove.bg/api`)
-        }
         const res = await axios.post('https://api.remove.bg/v1.0/removebg', form, { headers: { ...form.getHeaders(), 'X-Api-Key': process.env.REMOVE_BG_KEY }, responseType: 'arraybuffer' })
         await sock.sendMessage(from, { image: Buffer.from(res.data), caption: `🖼️ Background removed.\n🩸 BLOOD POISON` }, { quoted: m })
       } catch (e) { await reply(`❌ RemoveBG failed: ${e.message}`) }
@@ -280,7 +304,8 @@ module.exports = [
       const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage
       if (!quoted?.imageMessage && !m.message?.imageMessage) return reply(`❌ Reply to an image with .remini`)
       try {
-        const Jimp = require('jimp')
+        const Jimp = loadJimp()
+        if (!Jimp) return reply(`❌ Remini needs jimp.`)
         const buffer = await downloadBuffer(sock, m)
         const image = await Jimp.read(buffer)
         image.contrast(0.35).brightness(0.08).normalize().quality(100).sharpen()
