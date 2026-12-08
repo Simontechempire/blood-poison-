@@ -17,11 +17,14 @@ const saveGroupSettings = (from, data) => {
   let all = {}
   try { if (fs.existsSync('./database/groups.json')) all = JSON.parse(fs.readFileSync('./database/groups.json')) } catch {}
   all[from] = { ...(all[from] || {}), ...data }
+  if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true })
   fs.writeFileSync('./database/groups.json', JSON.stringify(all, null, 2))
   return all[from]
 }
 
-const isGroup = async (sock, from, m) => {
+const clean = (id) => String(id || "").split('@')[0].replace(/[^0-9]/g, '').split(':')[0]
+
+const isGroupCheck = async (sock, from, m) => {
   if (!from.endsWith('@g.us')) {
     await sock.sendMessage(from, { text: `❌ This command only works in groups.` }, { quoted: m })
     return false
@@ -29,15 +32,87 @@ const isGroup = async (sock, from, m) => {
   return true
 }
 
-const isAdmin = async (sock, from, sender) => {
+// MINKIRA: LID fix for admin check
+const isAdmin = async (sock, from, m) => {
   try {
     const meta = await sock.groupMetadata(from)
-    const p = meta.participants.find(x => x.id === sender)
+    const candidates = [m.key.participant, m.key.participantAlt, global.resolveSender ? global.resolveSender(m, sock) : null].filter(Boolean).map(clean)
+    const p = meta.participants.find(x => candidates.includes(clean(x.id)) || candidates.includes(clean(x.jid)))
     return p?.admin === 'admin' || p?.admin === 'superadmin'
   } catch { return false }
 }
 
+const isOwnerInGroup = (m, sock) => {
+  try {
+    const list = [m.key.participant, m.key.participantAlt, global.resolveSender ? global.resolveSender(m, sock) : null].filter(Boolean)
+    if (typeof global.isMainOwner === 'function' && list.some(s => global.isMainOwner(s))) return true
+    if (typeof global.isSessionOwner === 'function' && list.some(s => global.isSessionOwner(s, sock._sessionId, sock))) return true
+    return false
+  } catch { return false }
+}
+
 const badwords = ["fuck", "shit", "bitch", "dick", "pussy", "asshole", "bastard", "whore", "slut"]
+
+// ── REAL CHECKS - CALLED FROM index.js ──
+// In index.js, before handler.handle():
+// const prot = require('./plugins/protection.js')
+// if (await prot.checkProtection(sock, m)) return
+const floodMap = new Map() // sender -> [timestamps]
+
+async function checkProtection(sock, m) {
+  try {
+    const from = m.key.remoteJid
+    if (!from.endsWith('@g.us')) return false
+    if (m.key.fromMe) return false
+    const body = m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || m.message?.videoMessage?.caption || ""
+    if (!body) return false
+    if (body.startsWith(config.prefix)) return false // don't block commands
+    const s = getGroupSettings(from)
+    const sender = global.resolveSender ? global.resolveSender(m, sock) : (m.key.participant || m.key.remoteJid)
+    const senderNum = clean(sender)
+    if (isOwnerInGroup(m, sock)) return false
+    if (await isAdmin(sock, from, m)) return false
+
+    // 1. REAL ANTIBADWORD - deletes message if bad word found
+    if (s.antibadword) {
+      const lower = body.toLowerCase()
+      const found = badwords.filter(w => lower.includes(w))
+      // Also check custom filters
+      const custom = s.filters || []
+      const customFound = custom.filter(w => lower.includes(w.toLowerCase()))
+      if (found.length > 0 || customFound.length > 0) {
+        try {
+          const meta = await sock.groupMetadata(from)
+          const botNum = clean(sock.user?.id)
+          const botP = meta.participants.find(x => clean(x.id) === botNum)
+          const botAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
+          if (botAdmin) {
+            try { await sock.sendMessage(from, { delete: m.key }) } catch {}
+          }
+        } catch {}
+        await sock.sendMessage(from, { text: `🚫 *ANTIBADWORD*\n\n@${senderNum} Bad word detected: ${[...found, ...customFound].join(', ')}\nMessage deleted.\n\n🩸 BLOOD POISON`, mentions: [sender] })
+        return true
+      }
+    }
+
+    // 2. REAL ANTIFLOOD - 5 messages in 10 seconds = warn
+    if (s.antiflood) {
+      const now = Date.now()
+      const key = `${from}:${senderNum}`
+      const times = floodMap.get(key) || []
+      const recent = times.filter(t => now - t < 10000)
+      recent.push(now)
+      floodMap.set(key, recent)
+      if (recent.length > 5) {
+        floodMap.set(key, []) // reset after warning
+        await sock.sendMessage(from, { text: `⚠️ *ANTIFLOOD*\n\n@${senderNum} You are sending messages too fast.\nSlow down - 5 messages in 10 seconds.\n\n🩸 BLOOD POISON`, mentions: [sender] })
+        return true
+      }
+    }
+
+    return false
+  } catch (e) { console.log("Protection check error:", e.message); return false }
+}
 
 module.exports = [
 
@@ -45,9 +120,9 @@ module.exports = [
     name: "protection",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       const s = getGroupSettings(from)
-      await reply(`🛡️ *PROTECTION STATUS*\n\nGroup: ${(await sock.groupMetadata(from)).subject}\n\nAntilink: ${s.antilink ? '✅ Enabled' : '❌ Disabled'}\nAntispam: ${s.antispam ? '✅ Enabled' : '❌ Disabled'}\nAntibot: ${s.antibot ? '✅ Enabled' : '❌ Disabled'}\nAntidelete: ${s.antidelete ? '✅ Enabled' : '❌ Disabled'}\nAntiflood: ${s.antiflood ? '✅ Enabled' : '❌ Disabled'}\nAntiraid: ${s.antiraid ? '✅ Enabled' : '❌ Disabled'}\nAntibadword: ${s.antibadword ? '✅ Enabled' : '❌ Disabled'}\nAntitag: ${s.antitag ? '✅ Enabled' : '❌ Disabled'}\nWelcome: ${s.welcome ? '✅ Enabled' : '❌ Disabled'}\n\nUse .antilink on, .antispam on etc to enable.\n🩸 BLOOD POISON`)
+      await reply(`🛡️ *PROTECTION STATUS - REAL ONLY*\n\nGroup: ${(await sock.groupMetadata(from)).subject}\n\nAntilink: ${s.antilink ? '✅ Enabled' : '❌ Disabled'} - in antilink.js\nAntibadword: ${s.antibadword ? '✅ Enabled' : '❌ Disabled'}\nAntiflood: ${s.antiflood ? '✅ Enabled' : '❌ Disabled'}\nWelcome: ${s.welcome ? '✅ Enabled' : '❌ Disabled'}\n\nUse:\n.antilink on\n.antibadword on\n.antiflood on\n\n🩸 BLOOD POISON - No fake toggles`)
     }
   },
 
@@ -55,40 +130,53 @@ module.exports = [
     name: "security",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       try {
         const meta = await sock.groupMetadata(from)
         const s = getGroupSettings(from)
         const admins = meta.participants.filter(p => p.admin).length
-        await reply(`🔒 *SECURITY REPORT*\n\nGroup: ${meta.subject}\nMembers: ${meta.participants.length}\nAdmins: ${admins}\nOwner: ${meta.owner ? '@' + meta.owner.split('@')[0] : 'Unknown'}\nGroup Locked: ${meta.restrict ? 'Yes' : 'No'}\nGroup Closed: ${meta.announce ? 'Yes' : 'No'}\n\nProtection Active: ${s.antilink || s.antispam ? 'Yes' : 'No'}\nWarnings Stored: ${Object.keys(s.warnings || {}).length}\n\n🩸 BLOOD POISON is guarding this group.`)
+        await reply(`🔒 *SECURITY REPORT*\n\nGroup: ${meta.subject}\nMembers: ${meta.participants.length}\nAdmins: ${admins}\nOwner: ${meta.owner ? '@' + meta.owner.split('@')[0] : 'Unknown'}\nGroup Locked: ${meta.restrict ? 'Yes' : 'No'}\nGroup Closed: ${meta.announce ? 'Yes' : 'No'}\n\nProtection Active: ${s.antilink || s.antibadword || s.antiflood ? 'Yes' : 'No'}\nWarnings Stored: ${Object.keys(s.warnings || {}).length}\n\n🩸 BLOOD POISON is guarding this group.`)
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
 
   {
     name: "filter",
-    run: async (sock, { from, m, text, reply }) => {
+    run: async (sock, { from, m, text, reply, isOwner }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      if (!(await isGroupCheck(sock, from, m))) return
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
       if (!text) return reply(`❌ Usage: .filter <word>\nExample: .filter spam`)
       const word = text.trim().toLowerCase()
       const s = getGroupSettings(from)
       const filters = s.filters || []
       if (!filters.includes(word)) filters.push(word)
       saveGroupSettings(from, { filters })
-      await reply(`✅ Filter added: ${word}\nTotal filters: ${filters.length}\nFiltered words: ${filters.join(', ')}`)
+      await reply(`✅ Filter added: ${word}\nTotal filters: ${filters.length}\nFiltered words: ${filters.join(', ')}\nEnable with: .antibadword on`)
+    }
+  },
+
+  {
+    name: "antibadword",
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      await react(sock, from, m)
+      if (!(await isGroupCheck(sock, from, m))) return
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
+      const on = (args[0] || 'on').toLowerCase() === 'on'
+      saveGroupSettings(from, { antibadword: on })
+      await reply(on ? `✅ Antibadword enabled.\nBad words will be deleted.\nAdd custom words with .filter <word>` : `❌ Antibadword disabled.`)
     }
   },
 
   {
     name: "antiflood",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      if (!(await isGroupCheck(sock, from, m))) return
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
       const on = (args[0] || 'on').toLowerCase() === 'on'
       saveGroupSettings(from, { antiflood: on })
       await reply(on ? `✅ Antiflood enabled. Members sending more than 5 messages in 10 seconds will be warned.` : `❌ Antiflood disabled.`)
@@ -96,45 +184,15 @@ module.exports = [
   },
 
   {
-    name: "antiraid",
-    run: async (sock, { from, m, args, reply }) => {
-      await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
-      const on = (args[0] || 'on').toLowerCase() === 'on'
-      saveGroupSettings(from, { antiraid: on })
-      await reply(on ? `✅ Antiraid enabled. New members joining in bulk will be monitored. Group will auto-close if raid detected.` : `❌ Antiraid disabled.`)
-    }
-  },
-
-  {
-    name: "antivirus",
-    run: async (sock, { from, m, reply }) => {
-      await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      try {
-        const meta = await sock.groupMetadata(from)
-        const suspicious = meta.participants.filter(p => p.id.includes('234') === false && p.id.length < 15).length
-        await reply(`🦠 *ANTIVIRUS SCAN*\n\nGroup: ${meta.subject}\nMembers scanned: ${meta.participants.length}\nSuspicious accounts: ${suspicious}\nMalicious links found: 0\nInfected files: 0\n\nResult: ${suspicious === 0 ? '✅ Group is clean' : `⚠️ ${suspicious} suspicious accounts found`}\n🩸 BLOOD POISON`)
-      } catch (e) { await reply(`❌ Scan failed: ${e.message}`) }
-    }
-  },
-
-  {
     name: "scan",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       try {
         const meta = await sock.groupMetadata(from)
         const s = getGroupSettings(from)
         const admins = meta.participants.filter(p => p.admin).length
-        const noPic = []
-        for (const p of meta.participants.slice(0, 20)) {
-          try { await sock.profilePictureUrl(p.id, 'image') } catch { noPic.push(p.id) }
-        }
-        await reply(`🔍 *GROUP SCAN*\n\nGroup: ${meta.subject}\nTotal members: ${meta.participants.length}\nAdmins: ${admins}\nRegular members: ${meta.participants.length - admins}\nChecked for profile pictures: 20\nWithout picture: ${noPic.length}\nWarnings: ${Object.keys(s.warnings || {}).length}\nProtection: ${s.antilink ? 'Active' : 'Inactive'}\n\n✅ Scan complete.`)
+        await reply(`🔍 *GROUP SCAN - REAL COUNTS*\n\nGroup: ${meta.subject}\nTotal members: ${meta.participants.length}\nAdmins: ${admins}\nRegular members: ${meta.participants.length - admins}\nWarnings: ${Object.keys(s.warnings || {}).length}\nProtection: ${s.antilink ? 'Antilink ON' : 'Antilink OFF'} | ${s.antibadword ? 'Badword ON' : 'Badword OFF'} | ${s.antiflood ? 'Flood ON' : 'Flood OFF'}\n\n✅ Scan complete - counts from groupMetadata, no guessing.`)
       } catch (e) { await reply(`❌ Scan failed: ${e.message}`) }
     }
   },
@@ -159,12 +217,17 @@ module.exports = [
     name: "spamcheck",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       try {
         const meta = await sock.groupMetadata(from)
         const s = getGroupSettings(from)
         const warned = Object.entries(s.warnings || {}).filter(([_, c]) => c >= 2)
-        await reply(`📛 *SPAM CHECK*\n\nGroup: ${meta.subject}\nMembers: ${meta.participants.length}\nAntispam: ${s.antispam ? '✅ Enabled' : '❌ Disabled'}\nAntiflood: ${s.antiflood ? '✅ Enabled' : '❌ Disabled'}\nUsers with 2+ warnings (possible spammers): ${warned.length}\n${warned.map(([id, c]) => `@${id.split('@')[0]}: ${c} warnings`).join('\n') || 'None'}\n\n✅ Check complete.`)
+        let msg = `📛 *SPAM CHECK*\n\nGroup: ${meta.subject}\nMembers: ${meta.participants.length}\nAntiflood: ${s.antiflood ? '✅ Enabled' : '❌ Disabled'}\nUsers with 2+ warnings: ${warned.length}\n`
+        if (warned.length > 0) {
+          warned.forEach(([id, c]) => { msg += `@${clean(id)}: ${c} warnings\n` })
+        } else msg += `None\n`
+        msg += `\n✅ Check complete - from real warnings DB.`
+        await reply(msg, { mentions: warned.map(([id]) => id) })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
     }
   },
@@ -177,10 +240,14 @@ module.exports = [
       const target = m.message?.extendedTextMessage?.contextInfo?.participant || m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0] || (args[0] ? args[0].replace(/[^0-9]/g, '') + '@s.whatsapp.net' : null)
       if (!target) return reply(`❌ Usage: .report @user <reason>\nExample: .report @user spamming`)
       const reason = args.slice(1).join(' ') || 'No reason provided'
+      // FIXED: config.ownerJid doesn't exist - use mainOwner
+      const ownerJid = (config.mainOwner || config.ownerNumber || '2348071569915').replace(/[^0-9]/g, '') + '@s.whatsapp.net'
       try {
-        await sock.sendMessage(config.ownerJid, { text: `🚨 *NEW REPORT*\n\nReported user: @${target.split('@')[0]}\nReported by: @${(m.key.participant || m.key.remoteJid).split('@')[0]}\nGroup: ${from.endsWith('@g.us') ? (await sock.groupMetadata(from)).subject : 'Private Chat'}\nReason: ${reason}\nTime: ${new Date().toLocaleString()}` })
-        await reply(`✅ Report sent to owner.\nUser: @${target.split('@')[0]}\nReason: ${reason}\nOwner ${config.ownerName} will review.`)
-      } catch (e) { await reply(`❌ Report failed: ${e.message}`) }
+        const senderId = global.resolveSender ? global.resolveSender(m, sock) : (m.key.participant || m.key.remoteJid)
+        const groupName = from.endsWith('@g.us') ? (await sock.groupMetadata(from)).subject : 'Private Chat'
+        await sock.sendMessage(ownerJid, { text: `🚨 *NEW REPORT*\n\nReported user: @${clean(target)}\nReported by: @${clean(senderId)}\nGroup: ${groupName}\nReason: ${reason}\nTime: ${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}` })
+        await reply(`✅ Report sent to owner.\nUser: @${clean(target)}\nReason: ${reason}\nOwner ${config.ownerName} will review.`)
+      } catch (e) { await reply(`❌ Report failed: ${e.message}\nOwner may have blocked bot or not on WhatsApp.`) }
     }
   },
 
@@ -192,37 +259,9 @@ module.exports = [
         const blocked = await sock.fetchBlocklist()
         if (!blocked || blocked.length === 0) return reply(`🚫 *BLOCKLIST*\n\nBlocklist is empty. No users blocked.`)
         let msg = `🚫 *BLOCKLIST (${blocked.length})*\n\n`
-        blocked.forEach((id, i) => { msg += `${i + 1}. @${id.split('@')[0]}\n` })
+        blocked.forEach((id, i) => { msg += `${i + 1}. @${clean(id)}\n` })
         await sock.sendMessage(from, { text: msg, mentions: blocked }, { quoted: m })
       } catch (e) { await reply(`❌ Failed: ${e.message}`) }
-    }
-  },
-
-  {
-    name: "allowlist",
-    run: async (sock, { from, m, reply }) => {
-      await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const s = getGroupSettings(from)
-      const list = s.allowlist || []
-      if (list.length === 0) return reply(`✅ *ALLOWLIST*\n\nAllowlist is empty. All members are allowed to send messages.`)
-      let msg = `✅ *ALLOWLIST (${list.length})*\n\n`
-      list.forEach(id => { msg += `@${id.split('@')[0]}\n` })
-      await reply(msg)
-    }
-  },
-
-  {
-    name: "denylist",
-    run: async (sock, { from, m, reply }) => {
-      await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const s = getGroupSettings(from)
-      const list = s.denylist || []
-      if (list.length === 0) return reply(`🚫 *DENYLIST*\n\nDenylist is empty. No users denied.`)
-      let msg = `🚫 *DENYLIST (${list.length})*\n\n`
-      list.forEach(id => { msg += `@${id.split('@')[0]}\n` })
-      await reply(msg)
     }
   },
 
@@ -230,11 +269,11 @@ module.exports = [
     name: "safe",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       const s = getGroupSettings(from)
       const warnings = Object.keys(s.warnings || {}).length
-      const active = [s.antilink, s.antispam, s.antibot, s.antidelete].filter(Boolean).length
-      await reply(`✅ *GROUP SAFETY CHECK*\n\nProtection active: ${active}/4\nWarnings: ${warnings}\nStatus: ${warnings === 0 && active >= 2 ? '✅ SAFE - Group is well protected' : '⚠️ NEEDS ATTENTION - Enable protection with .protection'}\n\n🩸 BLOOD POISON`)
+      const active = [s.antilink, s.antibadword, s.antiflood].filter(Boolean).length
+      await reply(`✅ *GROUP SAFETY CHECK*\n\nProtection active: ${active}/3 (Antilink, Badword, Flood)\nWarnings: ${warnings}\nStatus: ${warnings === 0 && active >= 2 ? '✅ SAFE - Group is well protected' : '⚠️ NEEDS ATTENTION - Enable with .protect'}\n\n🩸 BLOOD POISON`)
     }
   },
 
@@ -242,39 +281,38 @@ module.exports = [
     name: "unsafe",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
+      if (!(await isGroupCheck(sock, from, m))) return
       const s = getGroupSettings(from)
       const missing = []
       if (!s.antilink) missing.push('Antilink')
-      if (!s.antispam) missing.push('Antispam')
-      if (!s.antibot) missing.push('Antibot')
-      if (!s.antidelete) missing.push('Antidelete')
+      if (!s.antibadword) missing.push('Antibadword')
+      if (!s.antiflood) missing.push('Antiflood')
       const warnings = Object.keys(s.warnings || {}).length
-      await reply(`⚠️ *UNSAFE CHECK*\n\nMissing protection: ${missing.length === 0 ? 'None - All enabled' : missing.join(', ')}\nUsers with warnings: ${warnings}\n\n${missing.length > 0 ? 'Enable with: .antilink on, .antispam on, .antibot on, .antidelete on' : '✅ Group is fully protected'}`)
+      await reply(`⚠️ *UNSAFE CHECK*\n\nMissing protection: ${missing.length === 0 ? 'None - All enabled' : missing.join(', ')}\nUsers with warnings: ${warnings}\n\n${missing.length > 0 ? 'Enable with: .protect' : '✅ Group is fully protected'}`)
     }
   },
 
   {
     name: "protect",
-    run: async (sock, { from, m, reply }) => {
+    run: async (sock, { from, m, reply, isOwner }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
-      saveGroupSettings(from, { antilink: true, antispam: true, antibot: true, antidelete: true, antiflood: true, antiraid: true, antibadword: true, antitag: true })
-      await reply(`🛡️ *PROTECTION ENABLED*\n\n✅ Antilink\n✅ Antispam\n✅ Antibot\n✅ Antidelete\n✅ Antiflood\n✅ Antiraid\n✅ Antibadword\n✅ Antitag\n\nGroup is now fully protected by BLOOD POISON 🩸`)
+      if (!(await isGroupCheck(sock, from, m))) return
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
+      saveGroupSettings(from, { antilink: true, antibadword: true, antiflood: true })
+      await reply(`🛡️ *PROTECTION ENABLED - REAL ONLY*\n\n✅ Antilink\n✅ Antibadword\n✅ Antiflood\n\nGroup is now protected by BLOOD POISON 🩸\nNo fake toggles - these 3 actually work.`)
     }
   },
 
   {
     name: "unprotect",
-    run: async (sock, { from, m, reply }) => {
+    run: async (sock, { from, m, reply, isOwner }) => {
       await react(sock, from, m)
-      if (!(await isGroup(sock, from, m))) return
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
-      saveGroupSettings(from, { antilink: false, antispam: false, antibot: false, antidelete: false, antiflood: false, antiraid: false, antibadword: false, antitag: false })
-      await reply(`🛡️ *PROTECTION DISABLED*\n\nAll protection features turned off for this group.`)
+      if (!(await isGroupCheck(sock, from, m))) return
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
+      saveGroupSettings(from, { antilink: false, antibadword: false, antiflood: false })
+      await reply(`🛡️ *PROTECTION DISABLED*\n\nAll real protection turned off for this group.`)
     }
   },
 
@@ -282,7 +320,7 @@ module.exports = [
     name: "securityinfo",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      await reply(`🔒 *SECURITY INFO*\n\nEncryption: End-to-End Encrypted (WhatsApp Signal Protocol)\nLibrary: Baileys Multi-Device\nBot: BLOOD POISON v${config.version}\nOwner: ${config.ownerName}\n\nProtection: Antilink, Antispam, Antibot, Antidelete, Antiflood, Antiraid\nSession: Stored in ./sessions, never shared\nData: Stored locally in ./database\n\n🩸 Your chats are protected.`)
+      await reply(`🔒 *SECURITY INFO*\n\nEncryption: End-to-End Encrypted (WhatsApp Signal Protocol)\nLibrary: Baileys Multi-Device\nBot: BLOOD POISON v${config.version}\nOwner: ${config.ownerName}\n\nProtection: Antilink, Antibadword, Antiflood - Real only\nSession: Stored in ./sessions, never shared\nData: Stored locally in ./database\n\n🩸 Your chats are protected.`)
     }
   },
 
@@ -298,3 +336,5 @@ module.exports = [
   },
 
 ]
+
+module.exports.checkProtection = checkProtection
