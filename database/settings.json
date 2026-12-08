@@ -1,0 +1,19 @@
+{
+  "antilink": true,
+  "antispam": true,
+  "antibot": true,
+  "antidelete": true,
+  "antiflood": true,
+  "antiraid": true,
+  "welcome": true,
+  "goodbye": true,
+  "autoRead": true,
+  "autoTyping": true,
+  "autoReact": false,
+  "autoReply": false,
+  "autoStatusView": false,
+  "autoStatusLike": false,
+  "autoSticker": false,
+  "autoBio": false,
+  "prefix": "."
+}
