@@ -16,24 +16,45 @@ const saveSettings = (from, data) => {
   let all = {}
   try { if (fs.existsSync('./database/groups.json')) all = JSON.parse(fs.readFileSync('./database/groups.json')) } catch {}
   all[from] = { ...(all[from] || {}), ...data }
+  if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true })
   fs.writeFileSync('./database/groups.json', JSON.stringify(all, null, 2))
   return all[from]
 }
 
-const isAdmin = async (sock, from, sender) => {
+const clean = (id) => String(id || "").split('@')[0].replace(/[^0-9]/g, '').split(':')[0]
+
+// ── MINKIRA: LID FIX - check JID + LID + Alt ──
+const isAdmin = async (sock, from, m) => {
   try {
     const meta = await sock.groupMetadata(from)
-    const p = meta.participants.find(x => x.id === sender)
-    return p?.admin === 'admin' || p?.admin === 'superadmin'
+    const candidates = [
+      m.key.participant,
+      m.key.participantAlt,
+      global.resolveSender ? global.resolveSender(m, sock) : null,
+      m.key.remoteJid
+    ].filter(Boolean).map(clean)
+    const p = meta.participants.find(x => candidates.includes(clean(x.id)) || candidates.includes(clean(x.jid)))
+    if (p) return p?.admin === 'admin' || p?.admin === 'superadmin'
+    // Fallback: check by number in participant list
+    return false
   } catch { return false }
 }
 
 const isBotAdmin = async (sock, from) => {
   try {
     const meta = await sock.groupMetadata(from)
-    const botId = sock.user.id.split(':')[0]
-    const p = meta.participants.find(x => x.id.includes(botId))
+    const botNum = clean(sock.user?.id)
+    const p = meta.participants.find(x => clean(x.id) === botNum || clean(x.jid) === botNum)
     return p?.admin === 'admin' || p?.admin === 'superadmin'
+  } catch { return false }
+}
+
+const isOwnerInGroup = (m, sock) => {
+  try {
+    const list = [m.key.participant, m.key.participantAlt, global.resolveSender ? global.resolveSender(m, sock) : null].filter(Boolean)
+    if (typeof global.isMainOwner === 'function' && list.some(s => global.isMainOwner(s))) return true
+    if (typeof global.isSessionOwner === 'function' && list.some(s => global.isSessionOwner(s, sock._sessionId, sock))) return true
+    return false
   } catch { return false }
 }
 
@@ -56,11 +77,11 @@ function isWhitelisted(link, whitelist) {
   return whitelist.some(d => link.toLowerCase().includes(d.toLowerCase()))
 }
 
-// ── THIS FUNCTION IS CALLED FROM index.js FOR EVERY MESSAGE ──
-// Put this in index.js inside messages.upsert before handle():
+// ── CALLED FROM index.js FOR EVERY MESSAGE - REAL, NOT SIMULATION ──
+// In index.js, inside messages.upsert, BEFORE handler.handle():
 // const { checkAntilink } = require('./plugins/antilink.js')
 // const blocked = await checkAntilink(sock, m)
-// if (blocked) continue
+// if (blocked) return
 async function checkAntilink(sock, m) {
   try {
     const from = m.key.remoteJid
@@ -70,22 +91,42 @@ async function checkAntilink(sock, m) {
     const settings = getSettings(from)
     if (!settings.antilink) return false
 
-    const sender = m.key.participant || m.key.remoteJid
-    if (await isAdmin(sock, from, sender)) return false
+    // Owner bypass - Main + Bot Owner never blocked
+    if (isOwnerInGroup(m, sock)) return false
+
+    // Resolve sender - LID fix
+    const sender = global.resolveSender ? global.resolveSender(m, sock) : (m.key.participant || m.key.remoteJid)
+    const senderNum = clean(sender)
+
+    // Allowed user bypass - FIXED: actually checks allowlist now
+    const allowed = settings.antilinkAllowedUsers || []
+    if (allowed.some(u => clean(u) === senderNum)) return false
+
+    if (await isAdmin(sock, from, m)) return false
 
     const body = m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || m.message?.videoMessage?.caption || ""
+    // Don't block bot commands that contain links - e.g. .tiktok https://...
+    if (body.startsWith('.') || body.startsWith('!')) return false
     if (!containsLink(body)) return false
 
     const link = extractLink(body)
     const whitelist = settings.antilinkWhitelist || defaultWhitelist
     if (isWhitelisted(link, whitelist)) return false
 
-    // Delete the link message
-    if (await isBotAdmin(sock, from)) {
+    // Delete the link message - only if bot is admin
+    const botAdmin = await isBotAdmin(sock, from)
+    if (botAdmin) {
       try { await sock.sendMessage(from, { delete: m.key }) } catch {}
+    } else {
+      // Bot not admin - can't delete, just warn
+      await sock.sendMessage(from, { text: `⚠️ *ANTILINK*\n\n@${senderNum} sent a link, but I can't delete it.\nMake me Admin to delete links.\nLink: ${link}\n\n🩸 BLOOD POISON`, mentions: [sender] })
+      return true
     }
 
     const action = settings.antilinkAction || 'warn'
+
+    // If action = delete only - just delete, no warning
+    if (action === 'delete') return true
 
     // Add warning
     let all = {}
@@ -101,14 +142,14 @@ async function checkAntilink(sock, m) {
         await sock.groupParticipantsUpdate(from, [sender], 'remove')
         delete all[from].warnings[sender]
         fs.writeFileSync('./database/groups.json', JSON.stringify(all, null, 2))
-        await sock.sendMessage(from, { text: `🚫 *ANTILINK*\n\n@${sender.split('@')[0]} sent a link and was kicked.\nLink: ${link}\nWarnings: ${count}/3\n\n🩸 BLOOD POISON`, mentions: [sender] })
+        await sock.sendMessage(from, { text: `🚫 *ANTILINK*\n\n@${senderNum} sent a link and was kicked.\nLink: ${link}\nWarnings: ${count}/3\n\n🩸 BLOOD POISON`, mentions: [sender] })
       } catch {
-        await sock.sendMessage(from, { text: `⚠️ @${sender.split('@')[0]} sent a link but bot could not kick. Make bot admin.`, mentions: [sender] })
+        await sock.sendMessage(from, { text: `⚠️ @${senderNum} sent a link but bot could not kick. Make bot admin.`, mentions: [sender] })
       }
       return true
     }
 
-    await sock.sendMessage(from, { text: `⚠️ *ANTILINK*\n\n@${sender.split('@')[0]} Links are not allowed here.\nLink deleted: ${link}\nWarning: ${count}/3\nNext warning at 3 = Kick.\n\n🩸 BLOOD POISON`, mentions: [sender] })
+    await sock.sendMessage(from, { text: `⚠️ *ANTILINK*\n\n@${senderNum} Links are not allowed here.\nLink deleted: ${link}\nWarning: ${count}/3\nNext warning at 3 = Kick.\n\n🩸 BLOOD POISON`, mentions: [sender] })
     return true
 
   } catch (e) {
@@ -121,25 +162,31 @@ module.exports = [
 
   {
     name: "antilink",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
       await react(sock, from, m)
       if (!from.endsWith('@g.us')) return reply(`❌ This command only works in groups.`)
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      // Admin OR Owner can use
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner && !isOwnerInGroup(m, sock)) return reply(`❌ Admins only.\nMake bot admin to use group settings.`)
       const mode = (args[0] || 'on').toLowerCase()
       const on = mode === 'on' || mode === 'enable' || mode === '1'
+      // Also allow .antilink warn / kick / delete as action shortcut
+      if (['warn','kick','delete'].includes(mode)) {
+        saveSettings(from, { antilink: true, antilinkAction: mode })
+        return reply(`✅ Antilink enabled with action: ${mode}\n\n• warn = Delete + Warn, kick at 3 warnings\n• kick = Delete + Kick immediately\n• delete = Delete only\n\n🩸 BLOOD POISON`)
+      }
       saveSettings(from, { antilink: on })
-      await reply(on ? `✅ Antilink enabled.\n\n• Links will be deleted automatically\n• Sender gets warning\n• 3 warnings = Kick\n• Admins are exempt\n• Whitelisted domains still allowed\n\n🩸 BLOOD POISON` : `❌ Antilink disabled.\nMembers can now send links.`)
+      await reply(on ? `✅ Antilink enabled.\n\n• Links will be deleted automatically\n• Sender gets warning\n• 3 warnings = Kick\n• Admins are exempt\n• Whitelisted domains still allowed\n• Bot must be Admin to delete\n\n🩸 BLOOD POISON` : `❌ Antilink disabled.\nMembers can now send links.`)
     }
   },
 
   {
     name: "antilinkaction",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
       await react(sock, from, m)
       if (!from.endsWith('@g.us')) return reply(`❌ This command only works in groups.`)
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
       const action = (args[0] || '').toLowerCase()
       if (!['warn', 'kick', 'delete'].includes(action)) return reply(`❌ Usage: .antilinkaction <warn/kick/delete>\n\n• warn = Delete + Warn, kick at 3 warnings\n• kick = Delete + Kick immediately\n• delete = Delete only, no warning`)
       saveSettings(from, { antilinkAction: action })
@@ -150,11 +197,11 @@ module.exports = [
   {
     name: "antilinkwhitelist",
     alias: ["linkwhitelist"],
-    run: async (sock, { from, m, args, text, reply }) => {
+    run: async (sock, { from, m, args, text, reply, isOwner }) => {
       await react(sock, from, m)
       if (!from.endsWith('@g.us')) return reply(`❌ This command only works in groups.`)
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
       const settings = getSettings(from)
       const list = settings.antilinkWhitelist || [...defaultWhitelist]
       if (!text) {
@@ -185,24 +232,42 @@ module.exports = [
       const whitelist = settings.antilinkWhitelist || defaultWhitelist
       const warnings = settings.warnings || {}
       const warnedCount = Object.keys(warnings).length
-      await reply(`🔗 *ANTILINK STATUS*\n\nEnabled: ${settings.antilink ? '✅ Yes' : '❌ No'}\nAction: ${settings.antilinkAction || 'warn'}\nWhitelist: ${whitelist.join(', ')}\nUsers warned for links: ${warnedCount}\n\nAdmins exempt: Yes\nBot admin required: Yes\n\n🩸 BLOOD POISON`)
+      const botAdmin = await isBotAdmin(sock, from)
+      await reply(`🔗 *ANTILINK STATUS*\n\nEnabled: ${settings.antilink ? '✅ Yes' : '❌ No'}\nAction: ${settings.antilinkAction || 'warn'}\nWhitelist: ${whitelist.join(', ')}\nUsers warned for links: ${warnedCount}\nBot Admin: ${botAdmin ? '✅ Yes - can delete' : '❌ No - MAKE BOT ADMIN'}\n\nAdmins exempt: Yes\nOwner exempt: Yes\n\n🩸 BLOOD POISON`)
     }
   },
 
   {
     name: "allowlink",
-    run: async (sock, { from, m, args, reply }) => {
+    run: async (sock, { from, m, args, reply, isOwner }) => {
       await react(sock, from, m)
       if (!from.endsWith('@g.us')) return reply(`❌ This command only works in groups.`)
-      const sender = m.key.participant || m.key.remoteJid
-      if (!(await isAdmin(sock, from, sender))) return reply(`❌ Admins only.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
       const target = m.message?.extendedTextMessage?.contextInfo?.participant || m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0] || (args[0] ? args[0].replace(/[^0-9]/g, '') + '@s.whatsapp.net' : null)
-      if (!target) return reply(`❌ Usage: .allowlink @user`)
+      if (!target) return reply(`❌ Usage: .allowlink @user\nReply to user or mention them.`)
       const settings = getSettings(from)
       const allowed = settings.antilinkAllowedUsers || []
       if (!allowed.includes(target)) allowed.push(target)
       saveSettings(from, { antilinkAllowedUsers: allowed })
-      await reply(`✅ @${target.split('@')[0]} can now send links. Antilink will ignore this user.`)
+      await reply(`✅ @${clean(target)} can now send links. Antilink will ignore this user.`, { mentions: [target] })
+    }
+  },
+
+  {
+    name: "disallowlink",
+    alias: ["removelinkallow"],
+    run: async (sock, { from, m, args, reply, isOwner }) => {
+      await react(sock, from, m)
+      if (!from.endsWith('@g.us')) return reply(`❌ This command only works in groups.`)
+      const admin = await isAdmin(sock, from, m)
+      if (!admin && !isOwner) return reply(`❌ Admins only.`)
+      const target = m.message?.extendedTextMessage?.contextInfo?.participant || m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0] || (args[0] ? args[0].replace(/[^0-9]/g, '') + '@s.whatsapp.net' : null)
+      if (!target) return reply(`❌ Usage: .disallowlink @user`)
+      const settings = getSettings(from)
+      const allowed = (settings.antilinkAllowedUsers || []).filter(u => clean(u) !== clean(target))
+      saveSettings(from, { antilinkAllowedUsers: allowed })
+      await reply(`✅ @${clean(target)} can NO longer send links. Antilink will block them again.`, { mentions: [target] })
     }
   },
 
