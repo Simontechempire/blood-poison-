@@ -23,6 +23,7 @@
     "multi-device",
     "ai-bot",
     "downloader",
+    "jimp": "^0.22.10"
     "games"
   ],
   "engines": {
