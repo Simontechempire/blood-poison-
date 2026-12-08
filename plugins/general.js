@@ -20,6 +20,26 @@ module.exports = [
   },
 
   {
+    name: "alive",
+    alias: ["alivecheck"],
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      await reply(`🩸 *BLOOD POISON IS ALIVE*\n\n✅ Bot is online\n✅ Connection stable\n⏰ Uptime: ${runtime()}\n📶 Prefix: ${config.prefix}\n👑 Owner: Faceless Tech\n\nType .menu to see commands.`)
+    }
+  },
+
+  {
+    name: "speed",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      const start = Date.now()
+      await sock.sendPresenceUpdate('available', from)
+      const ms = Date.now() - start
+      await reply(`⚡ *SPEED TEST*\n\nResponse: ${ms}ms\nStatus: ${ms < 200 ? 'Excellent 🚀' : ms < 500 ? 'Good ✅' : 'Slow 🐢'}\nUptime: ${runtime()}\n🩸 BLOOD POISON`)
+    }
+  },
+
+  {
     name: "runtime",
     alias: ["uptime"],
     run: async (sock, { from, m, reply }) => {
@@ -36,27 +56,36 @@ module.exports = [
   {
     name: "info",
     alias: ["botinfo"],
-    run: async (sock, { from, m, reply }) => {
+    run: async (sock, { from, m, reply, sessionOwner, mode }) => {
       await react(sock, from, m)
       const memUsed = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)
       const memTotal = (os.totalmem() / 1024 / 1024).toFixed(0)
       const cpu = os.cpus()[0].model
       const platform = os.platform()
       const arch = os.arch()
-      await reply(`🩸 *BLOOD POISON INFO*\n\n🤖 Bot Name: ${config.botName}\n📦 Version: ${config.version}\n👑 Owner: ${config.ownerName}\n📞 Owner Number: ${config.ownerNumber}\n🔑 Prefix: ${config.prefix}\n⏰ Uptime: ${runtime()}\n\n💻 System:\nPlatform: ${platform} ${arch}\nCPU: ${cpu}\nRAM Used: ${memUsed} MB / ${memTotal} MB\nNode: ${process.version}\n\n📜 Commands: 300\n📁 Categories: 15\n🌐 Host: Render\n\nBLOOD NEVER FORGETS`)
+      // REAL count - not fake 300
+      let cmdCount = 'Unknown'
+      try {
+        const handler = require('../lib/handler')
+        // Plugins are loaded in index.js, can't count here - use global if available
+        if (global._pluginCount) cmdCount = global._pluginCount
+        else cmdCount = 'Loaded'
+      } catch {}
+      await reply(`🩸 *BLOOD POISON INFO*\n\n🤖 Bot Name: ${config.botName}\n📦 Version: ${config.version}\n👑 Main Owner: Faceless Tech - +${config.mainOwner || '2348071569915'}\n👑 Session Owner: +${sessionOwner || sock._sessionOwner || 'Unknown'}\n📞 Bot Number: ${sock.user?.id?.split('@')[0].split(':')[0] || 'Unknown'}\n🔑 Prefix: ${config.prefix}\n📊 Mode: ${mode || 'public'}\n⏰ Uptime: ${runtime()}\n\n💻 System:\nPlatform: ${platform} ${arch}\nCPU: ${cpu}\nRAM Used: ${memUsed} MB / ${memTotal} MB\nNode: ${process.version}\n\nBLOOD NEVER FORGETS`)
     }
   },
 
   {
     name: "owner",
     alias: ["creator", "faceless"],
-    run: async (sock, { from, m }) => {
+    run: async (sock, { from, m, sessionOwner }) => {
       await react(sock, from, m)
-      const vcard = `BEGIN:VCARD\nVERSION:3.0\nFN:${config.ownerName}\nORG:FACELESS TECH\nTEL;type=CELL;type=VOICE;waid=${config.ownerNumber}:+${config.ownerNumber}\nEND:VCARD`
+      const mainNum = (config.mainOwner || '2348071569915').replace(/[^0-9]/g, '')
+      const vcard = `BEGIN:VCARD\nVERSION:3.0\nFN:${config.ownerName}\nORG:FACELESS TECH\nTEL;type=CELL;type=VOICE;waid=${mainNum}:+${mainNum}\nEND:VCARD`
       await sock.sendMessage(from, {
         contacts: { displayName: config.ownerName, contacts: [{ vcard }] }
       }, { quoted: m })
-      await sock.sendMessage(from, { text: `👑 *OWNER*\n\nName: ${config.ownerName}\nNumber: +${config.ownerNumber}\nBot: BLOOD POISON\n\nMessage him for support.` }, { quoted: m })
+      await sock.sendMessage(from, { text: `👑 *OWNER*\n\nMain Owner: ${config.ownerName}\nNumber: +${mainNum}\nSession Owner (This Bot): +${(sessionOwner || sock._sessionOwner || mainNum).replace(/[^0-9]/g, '')}\nBot: BLOOD POISON\n\nMessage him for support.` }, { quoted: m })
     }
   },
 
@@ -65,7 +94,7 @@ module.exports = [
     alias: ["repo", "script", "source"],
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      await reply(`🩸 *SCRIPT*\n\n📦 Name: BLOOD POISON BOT\n📦 Version: ${config.version}\n👑 Owner: Faceless Tech\n🔗 Repo: ${config.links.repo}\n\n📜 Commands: 300\n📁 Categories: 15\n⚙️ Library: Baileys Multi-Device\n\nContact owner for full source.`)
+      await reply(`🩸 *SCRIPT*\n\n📦 Name: BLOOD POISON BOT\n📦 Version: ${config.version}\n👑 Owner: Faceless Tech\n🔗 Repo: ${config.links?.repo || 'Contact owner'}\n\n⚙️ Library: Baileys Multi-Device\n\nContact owner for full source.`)
     }
   },
 
@@ -73,7 +102,7 @@ module.exports = [
     name: "support",
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      await reply(`🛠️ *SUPPORT*\n\n👑 Owner: ${config.ownerName}\n📞 Number: +${config.ownerNumber}\n🔗 Group: ${config.links.group}\n🔗 Channel: ${config.links.channel}\n🌐 Website: ${config.links.website}\n\nType .owner to get owner contact.`)
+      await reply(`🛠️ *SUPPORT*\n\n👑 Owner: ${config.ownerName}\n📞 Number: +${config.mainOwner || '2348071569915'}\n🔗 Group: ${config.links?.group || 'Ask owner'}\n🔗 Channel: ${config.links?.channel || 'Ask owner'}\n🌐 Website: ${config.links?.website || 'Ask owner'}\n\nType .owner to get owner contact.`)
     }
   },
 
@@ -98,23 +127,24 @@ module.exports = [
     run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
       const mem = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)
-      await reply(`📶 *STATUS*\n\nBot: ONLINE ✅\nConnection: Stable ✅\nUptime: ${runtime()}\nRAM: ${mem} MB\nPrefix: ${config.prefix}\nCommands: 300\nOwner: ${config.ownerName}`)
+      await reply(`📶 *STATUS*\n\nBot: ONLINE ✅\nConnection: Stable ✅\nUptime: ${runtime()}\nRAM: ${mem} MB\nPrefix: ${config.prefix}\nOwner: ${config.ownerName}`)
     }
   },
 
   {
     name: "profile",
-    run: async (sock, { from, m, reply }) => {
+    run: async (sock, { from, m, reply, sender }) => {
       await react(sock, from, m)
-      const sender = m.key.participant || m.key.remoteJid
-      const number = sender.split('@')[0]
+      // MINKIRA: sender is already resolved by handler (LID fix) - use it, not raw participant
+      const resolved = sender || (global.resolveSender ? global.resolveSender(m, sock) : (m.key.participant || m.key.remoteJid))
+      const number = String(resolved).split('@')[0].replace(/[^0-9]/g, '').split(':')[0]
       let pp = null
-      try { pp = await sock.profilePictureUrl(sender, 'image') } catch {}
+      try { pp = await sock.profilePictureUrl(resolved, 'image') } catch {}
       let name = number
-      try { const contact = await sock.getContactById(sender); if (contact?.notify) name = contact.notify } catch {}
+      try { const contact = await sock.getContactById(resolved); if (contact?.notify) name = contact.notify } catch {}
       let status = "Not available"
-      try { const s = await sock.fetchStatus(sender); if (s?.status) status = s.status } catch {}
-      const text = `👤 *PROFILE*\n\nName: ${name}\nNumber: +${number}\nJID: ${sender}\nBio: ${status}\nChat Type: ${from.endsWith('@g.us') ? 'Group' : 'Private'}\nBot: BLOOD POISON`
+      try { const s = await sock.fetchStatus(resolved); if (s?.status) status = s.status } catch {}
+      const text = `👤 *PROFILE*\n\nName: ${name}\nNumber: +${number}\nJID: ${resolved}\nBio: ${status}\nChat Type: ${from.endsWith('@g.us') ? 'Group' : 'Private'}\nBot: BLOOD POISON`
       if (pp) {
         await sock.sendMessage(from, { image: { url: pp }, caption: text }, { quoted: m })
       } else {
@@ -140,13 +170,11 @@ module.exports = [
   {
     name: "list",
     alias: ["allmenu", "help"],
-    run: async (sock, { from, m }) => {
+    run: async (sock, { from, m, reply }) => {
       await react(sock, from, m)
-      const pic = config.menuPics[Math.floor(Math.random() * config.menuPics.length)]
-      const { default: menuPlugin } = {}
-      // Load menu text from menu.js logic - direct call
-      const menuCmd = require('./menu.js').find(c => c.name === 'menu')
-      await menuCmd.run(sock, { from, m, text: "", reply: async (t) => { await sock.sendMessage(from, { text: t }, { quoted: m }) } })
+      // FIXED: No circular require, no broken destructuring
+      // Just tell user to use .menu - menu.js is the single source of truth
+      await reply(`📜 *BLOOD POISON - ALL COMMANDS*\n\nType .menu to see full menu with all commands.\n\nQuick:\n.ping - Check speed\n.owner - Owner contact\n.info - Bot info\n.profile - Your profile\n.status - Bot status\n\n🩸 BLOOD POISON`)
     }
   },
 
