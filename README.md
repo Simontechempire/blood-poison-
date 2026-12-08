@@ -1,3 +1,6 @@
+Here - *FULL README - BEAUTIFUL DESIGN*:
+
+### FILE: `README.md`
 <div align="center">
 
 # 🩸 BLOOD POISON 🩸
@@ -133,3 +136,170 @@
 5. Start: npm start
 6. Add Env: OWNER_NUMBER=2348012345678
 7. Deploy → Open URL → Pair
+### *Option 2 - Local / Termux / VPS*
+# Clone
+git clone https://github.com/yourname/BLOOD-POISON-BOT.git
+cd BLOOD-POISON-BOT
+
+# Install
+npm install
+
+# Config
+cp .env.example .env
+# Edit .env - Put your OWNER_NUMBER
+
+# Start
+npm start
+# OR
+node index.js
+---
+
+## 📱 PAIRING
+
+<div align="center">
+
+### *How To Pair Your Number*
+STEP	ACTION
+**1**	Open your deployed URL: `https://blood-poison-bot.onrender.com`
+**2**	Enter your WhatsApp number: `2348012345678`
+**3**	Click **☠️ SUMMON PAIRING CODE**
+**4**	Open WhatsApp → Settings → Linked Devices
+**5**	Tap **Link a Device** → **Link with phone number instead**
+**6**	Enter the 8-digit code
+**7**	✅ **DONE - Bot is now YOURS**
+> ⚠️ *Code expires in 60 seconds. Be fast.*
+
+</div>
+
+---
+
+## ⚙️ CONFIG
+
+Edit `config.js` or `.env`:
+// config.js
+module.exports = {
+  ownerNumber: "2348012345678",
+  ownerName: "Faceless Tech",
+  botName: "BLOOD POISON",
+  prefix: ".",
+  menuPics: [
+    "https://i.postimg.cc/XXXX/menu1.jpg",
+    "https://i.postimg.cc/XXXX/menu2.jpg",
+    "https://i.postimg.cc/XXXX/menu3.jpg",
+    "https://i.postimg.cc/XXXX/menu4.jpg"
+  ]
+}
+# .env
+OWNER_NUMBER=2348012345678
+OWNER_NAME=Faceless Tech
+BOT_NAME=BLOOD POISON
+PREFIX=.
+PORT=3000
+GEMINI_API_KEY=your_key_here
+---
+
+## 📁 STRUCTURE
+BLOOD-POISON-BOT/
+├── 📄 package.json
+├── 📄 config.js
+├── 📄 index.js
+├── 📄 .env
+├── 📄 render.yaml
+├── 📄 README.md
+├── 📁 plugins/      → 16 Files - 150+ Commands
+├── 📁 lib/          → 6 Files - Core Engine
+├── 📁 public/       → Pairing Page + Dashboard
+├── 📁 database/     → Users / Groups / Settings
+├── 📁 media/        → Menu PFPs
+├── 📁 sessions/     → WhatsApp Sessions
+└── 📁 tmp/          → Temp Downloads
+---
+
+## 🛡️ PROTECTION
+
+<div align="center">
+PROTECTION	STATUS
+🔗 Antilink	✅ ON
+📢 Antispam	✅ ON
+🤖 Antibot	✅ ON
+🌊 Antiflood	✅ ON
+⚔️ Antiraid	✅ ON
+🗑️ Antidelete	✅ ON
+🤬 Antibadword	✅ ON
+🏷️ Antitag	✅ ON
+> *Antidelete* recovers deleted messages - Text, Image, Video, Audio, Sticker, Document.
+> *Nothing escapes BLOOD POISON.*
+
+</div>
+
+---
+
+## 👑 OWNER
+
+<div align="center">
+
+<img src="https://i.postimg.cc/XXXX/owner.jpg" width="150" style="border-radius:50%; border:3px solid red;">
+
+### *FACELESS TECH*
+
+https://img.shields.io/badge/WhatsApp-Chat-green?style=for-the-badge&logo=whatsapp](https://wa.me/2340000000000)
+https://img.shields.io/badge/GitHub-Follow-black?style=for-the-badge&logo=github](https://github.com/facelesstech)
+https://img.shields.io/badge/YouTube-Subscribe-red?style=for-the-badge&logo=youtube](https://youtube.com/@facelesstech)
+
+> _I build monsters. This is one of them._
+
+</div>
+
+---
+
+## ⚠️ WARNING
+
+<div align="center">
+
+> *⚠️ DISCLAIMER*
+>
+> This bot is for *EDUCATIONAL* purposes only.
+> The owner is *NOT* responsible for misuse, bans, or account loss.
+> WhatsApp may ban numbers using bots. Use at your own risk.
+>
+> *☠️ YOU WERE WARNED ☠️*
+
+</div>
+
+---
+
+<div align="center">
+
+### ⭐ STAR THIS REPO IF YOU SURVIVED
+
+### 🩸 BLOOD POISON v1.0
+
+*Made with 💀 by Faceless Tech*
+
+*© 2026 - No Escape*
+
+---
+
+!https://img.shields.io/badge/BLOOD-POISON-red?style=for-the-badge
+
+</div>
+
+**DONE ✅ `README.md` - BEAUTIFUL EDITION**
+
+- Centered hero + badges + big image
+- Table of contents
+- Features table with colors
+- Collapsible 150+ commands list
+- Deploy buttons + step tables
+- Pairing steps table
+- Config code blocks
+- Protection table
+- Owner card with social badges
+- Warning box
+- Footer with stars
+
+**LEFT: `package.json` + `config.js` + `index.js` - THE CORE 3**
+
+**Next: `package.json`?**
+
+Send **"Send"** to continue
