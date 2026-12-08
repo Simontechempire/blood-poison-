@@ -13,14 +13,22 @@ module.exports = [
       await react(sock, from, m)
       if (!text) return reply(`❌ Usage: .google <search>\nExample: .google Who is Messi`)
       try {
-        const res = await axios.get(`https://api.zenzxz.my.id/api/search/google?query=${encodeURIComponent(text)}`, { timeout: 15000 })
-        const list = res.data?.result || res.data?.data || []
-        if (list.length === 0) {
-          return reply(`🔍 *GOOGLE - ${text}*\n\nNo direct results.\nOpen link: https://www.google.com/search?q=${encodeURIComponent(text)}\n🩸 BLOOD POISON`)
-        }
+        // DuckDuckGo Instant Answer - FREE, no key, no zenzxz
+        const res = await axios.get(`https://api.duckduckgo.com/?q=${encodeURIComponent(text)}&format=json&no_html=1&skip_disambig=1`, { timeout: 15000 })
+        const data = res.data
         let msg = `🔍 *GOOGLE - ${text}*\n\n`
-        list.slice(0, 5).forEach((r, i) => { msg += `${i + 1}. *${r.title || r.name}*\n${r.snippet || r.description || ''}\n🔗 ${r.link || r.url || ''}\n\n` })
-        msg += `🩸 BLOOD POISON`
+        if (data?.AbstractText) {
+          msg += `${data.AbstractText.slice(0, 600)}\n\nSource: ${data.AbstractSource || 'DuckDuckGo'}\n🔗 ${data.AbstractURL || ''}\n\n`
+        }
+        if (data?.RelatedTopics?.length > 0) {
+          data.RelatedTopics.slice(0, 3).forEach((t, i) => {
+            if (t.Text) msg += `${i + 1}. ${t.Text.slice(0, 150)}\n🔗 ${t.FirstURL || ''}\n\n`
+          })
+        }
+        if (!data?.AbstractText && (!data?.RelatedTopics || data.RelatedTopics.length === 0)) {
+          msg += `No direct answer found.\n`
+        }
+        msg += `Open Google: https://www.google.com/search?q=${encodeURIComponent(text)}\n🩸 BLOOD POISON`
         await reply(msg)
       } catch {
         await reply(`🔍 *GOOGLE - ${text}*\n\nOpen: https://www.google.com/search?q=${encodeURIComponent(text)}\n🩸 BLOOD POISON`)
@@ -35,13 +43,19 @@ module.exports = [
       await react(sock, from, m)
       if (!text) return reply(`❌ Usage: .image <search>\nExample: .image cat`)
       try {
-        const res = await axios.get(`https://api.zenzxz.my.id/api/search/pinterest?query=${encodeURIComponent(text)}`, { timeout: 15000 })
-        const list = res.data?.result || res.data?.data || []
-        if (list.length === 0) return reply(`❌ No images found for: ${text}\nTry: https://www.google.com/search?tbm=isch&q=${encodeURIComponent(text)}`)
-        const img = list[Math.floor(Math.random() * Math.min(list.length, 5))]
-        const url = img?.image || img?.url || img?.src
-        if (!url) return reply(`❌ No image URL found.`)
-        await sock.sendMessage(from, { image: { url }, caption: `🖼️ *IMAGE - ${text}*\n🩸 BLOOD POISON` }, { quoted: m })
+        // Wikimedia Commons - FREE, no key, real images
+        const res = await axios.get(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(text)}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=800&format=json`, { timeout: 15000 })
+        const pages = res.data?.query?.pages ? Object.values(res.data.query.pages) : []
+        const images = pages.filter(p => p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url)
+        if (images.length === 0) {
+          // Fallback: Unsplash source - direct image
+          const unsplashUrl = `https://source.unsplash.com/800x600/?${encodeURIComponent(text)}`
+          await sock.sendMessage(from, { image: { url: unsplashUrl }, caption: `🖼️ *IMAGE - ${text}*\nSource: Unsplash\n🩸 BLOOD POISON` }, { quoted: m })
+          return
+        }
+        const img = images[Math.floor(Math.random() * images.length)]
+        const url = img.imageinfo[0].thumburl || img.imageinfo[0].url
+        await sock.sendMessage(from, { image: { url }, caption: `🖼️ *IMAGE - ${text}*\nTitle: ${img.title.replace('File:', '')}\nSource: Wikimedia Commons\n🩸 BLOOD POISON` }, { quoted: m })
       } catch (e) { await reply(`❌ Image search failed: ${e.message}\nTry: https://www.google.com/search?tbm=isch&q=${encodeURIComponent(text)}`) }
     }
   },
@@ -98,7 +112,6 @@ module.exports = [
       try {
         const key = process.env.NEWS_API_KEY
         if (!key) {
-          // Fallback to Hacker News API (free, no key)
           const res = await axios.get(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&tags=story&hitsPerPage=5`, { timeout: 15000 })
           const hits = res.data?.hits || []
           if (hits.length === 0) return reply(`📰 No news found for: ${topic}`)
@@ -155,7 +168,6 @@ module.exports = [
       try {
         const key = process.env.OMDB_KEY
         if (!key) {
-          // Fallback: search via TVMaze
           const res = await axios.get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(text)}`, { timeout: 15000 })
           const show = res.data?.[0]?.show
           if (!show) return reply(`❌ No movie/show found for: ${text}`)
@@ -274,6 +286,27 @@ module.exports = [
         const status = (d?.status || []).join(', ') || 'Unknown'
         await reply(`🌐 *DOMAIN - ${domain}*\n\nRegistrar: ${registrar}\nCreated: ${created}\nExpires: ${expires}\nStatus: ${status}\nNameservers: ${(d?.nameservers || []).map(n => n.ldhName).join(', ') || 'Unknown'}\n\n🩸 BLOOD POISON`)
       } catch { await reply(`❌ Domain info not found for: ${domain}\nCheck spelling and try again.`) }
+    }
+  },
+
+  // ── NEW: ADDED MISSING ──
+  {
+    name: "quote",
+    run: async (sock, { from, m, reply }) => {
+      await react(sock, from, m)
+      try {
+        const res = await axios.get(`https://api.quotable.io/random`, { timeout: 10000 })
+        await reply(`💬 *QUOTE*\n\n"${res.data.content}"\n\n- ${res.data.author}\n🩸 BLOOD POISON`)
+      } catch {
+        // Fallback local quotes - no API needed
+        const quotes = [
+          { t: "Success is not final, failure is not fatal: it is the courage to continue that counts.", a: "Winston Churchill" },
+          { t: "The best way to predict the future is to create it.", a: "Abraham Lincoln" },
+          { t: "Do not wait to strike till the iron is hot; but make it hot by striking.", a: "W.B. Yeats" }
+        ]
+        const q = quotes[Math.floor(Math.random() * quotes.length)]
+        await reply(`💬 *QUOTE*\n\n"${q.t}"\n\n- ${q.a}\n🩸 BLOOD POISON`)
+      }
     }
   },
 
